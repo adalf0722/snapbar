@@ -2,7 +2,7 @@ namespace SnapBar.Core;
 
 public sealed record NativeCaptureResult(ProbeResponse Response, int Attempts, double ProbeElapsedMs);
 
-// Only missing capability may be transient. Never retry an empty/sensitive/failed selection.
+// Retry provider readiness before publishing a candidate. Never retry an empty or sensitive selection.
 public sealed class NativeSelectionCapture(TimeProvider? timeProvider = null,
     Func<TimeSpan, CancellationToken, Task>? wait = null)
 {
@@ -32,8 +32,9 @@ public sealed class NativeSelectionCapture(TimeProvider? timeProvider = null,
             if (!Current()) return Invalid();
             if (clock.GetElapsedTime(started) >= Budget)
                 return new(new("timeout"), attempts, elapsed);
-            if (!retryUnsupported || response.Status != "unsupported" || attempts > RetryDelays.Length
-                || useVerifiedFallback?.Invoke(response) == true)
+            var retry = response.Status == "focus-unstable" || retryUnsupported && response.Status == "unsupported"
+                && useVerifiedFallback?.Invoke(response) != true;
+            if (!retry || attempts > RetryDelays.Length)
                 return new(response, attempts, elapsed);
             var pause = RetryDelays[attempts - 1];
             if (Budget - clock.GetElapsedTime(started) <= pause) return new(response, attempts, elapsed);

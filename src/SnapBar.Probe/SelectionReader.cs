@@ -31,17 +31,19 @@ internal sealed class SelectionReader
         clipboardLease.Clear();
         var target = Native.GetIdentity((nint)request.Window);
         if (target == null || Native.GetForegroundWindow() != (nint)request.Window) return new("target-changed");
+        // Point lookup can initialize the browser's content provider. Sample focus after it.
+        var pointer = request.UsePointer ? AutomationElement.FromPoint(new Point(request.X, request.Y)) : null;
         var focused = AutomationElement.FocusedElement;
+        if (pointer != null && IsPassword(pointer)) return new("password");
         if (focused == null) return MissingCapability(request, target);
         if (IsPassword(focused)) return new("password");
+        var originalFocusId = focused.GetRuntimeId();
         if (Diagnostics != null) Diagnostics = Diagnostics with { FocusType = focused.Current.ControlType.Id };
         var candidates = new List<AutomationElement>();
         AddAncestors(candidates, focused, request.Window);
         if (Diagnostics != null) Diagnostics = Diagnostics with { FocusCandidates = candidates.Count };
-        if (request.UsePointer)
+        if (pointer != null)
         {
-            var pointer = AutomationElement.FromPoint(new Point(request.X, request.Y));
-            if (IsPassword(pointer)) return new("password");
             if (Diagnostics != null) Diagnostics = Diagnostics with { PointerType = pointer.Current.ControlType.Id };
             AddAncestors(candidates, pointer, request.Window);
         }
@@ -80,9 +82,27 @@ internal sealed class SelectionReader
             var dpi = Native.GetDpiForWindow((nint)request.Window);
             var bounds = SelectionAnchor.Resolve(rectangles, request.UsePointer, request.X, request.Y,
                 (dpi == 0 ? 96 : dpi) / 96d);
+            var clonedRanges = ranges.Select(r => r.Clone()).ToArray();
+            var currentFocus = AutomationElement.FocusedElement;
+            if (currentFocus != null && IsPassword(currentFocus)) return new("password");
+            if (Native.GetIdentity(Native.GetForegroundWindow()) != target) return new("target-changed");
+            if (currentFocus == null) return new("focus-changed");
+            var currentFocusId = currentFocus.GetRuntimeId();
+            if (!currentFocusId.SequenceEqual(originalFocusId))
+            {
+                // Treat changes between ancestors of the selected element as provider readiness.
+                // Moving to another control is a focus change and must cancel the gesture.
+                var branch = new List<AutomationElement>();
+                AddAncestors(branch, candidate, target.Window);
+                var ids = branch.Select(item => item.GetRuntimeId()).ToArray();
+                if (!ids.Any(id => id.SequenceEqual(originalFocusId)) || !ids.Any(id => id.SequenceEqual(currentFocusId)))
+                    return new("focus-changed");
+                Stage("capture-focus-unstable");
+                return new("focus-unstable");
+            }
             element = candidate;
-            savedRanges = ranges.Select(r => r.Clone()).ToArray();
-            focusedId = focused.GetRuntimeId();
+            savedRanges = clonedRanges;
+            focusedId = originalFocusId;
             saved = new(Guid.NewGuid().ToString("N"), target, text, bounds, editable, ranges.Length, text.Length);
             Stage("capture-selected");
             return new("ok", saved);

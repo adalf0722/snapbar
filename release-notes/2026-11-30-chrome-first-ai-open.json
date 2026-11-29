@@ -1,0 +1,17 @@
+{
+  "title": "改善 Chrome 啟動後首次開啟 AI 改寫",
+  "summary": "SnapBar 會等選字時的瀏覽器焦點穩定，再顯示動作列，減少第一次點 AI 改寫時因焦點初始化而取消的情況。",
+  "highlights": [
+    "焦點在讀取途中變更時，SnapBar 會在同一次選字內重新讀取。點擊動作時仍會核對原選取範圍。"
+  ],
+  "usage": "在 Chrome 選取文字後，點動作列的「AI 改寫」。若動作列未顯示此項目，可以在 SnapBar 的動作列設定中加入。送出指令前需先設定 AI 服務。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "Improve the first AI rewrite launch in Chrome",
+    "summary": "SnapBar waits for browser focus to settle during selection capture, reducing the chance that focus initialization cancels the first AI rewrite click.",
+    "highlights": [
+      "If focus changes during capture, SnapBar reads the selection again within the same gesture. Clicking an action still verifies the original selection range."
+    ],
+    "usage": "Select text in Chrome and click AI rewrite on the selection toolbar. Add it in the toolbar settings if needed. Configure an AI service before submitting a command."
+  }
+}

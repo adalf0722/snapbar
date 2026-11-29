@@ -80,6 +80,68 @@ internal static class AiPanelTest
                 var compatible = settings.Profiles.Single(p => p.Id == "compatible") with { Model = "fixture-model" };
                 Check(preferences.TrySave(settings with { SelectedProfileId = compatible.Id, Profiles = settings.Profiles.Select(p => p.Id == compatible.Id ? compatible : p).ToArray(), QuickPromptIds = ["improve", "translate-en", "summary"] }, out _), "AI fixture uses isolated configured service without credentials");
                 var client = new Client();
+                var start = new ProcessStartInfo(TestPaths.AppExecutable) { UseShellExecute = false };
+                start.ArgumentList.Add("--fixture");
+                start.Environment["SNAPBAR_FOREGROUND_TEST_RUNNER_PID"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                fixture = Process.Start(start)!;
+                async Task ForegroundFixture()
+                {
+                    Console.WriteLine("WAITING: activate SnapBar P0 — Test Fixture if necessary (up to 60 seconds)");
+                    var until = DateTime.UtcNow.AddSeconds(60);
+                    while (Native.GetIdentity(Native.GetForegroundWindow())?.ProcessId != fixture.Id)
+                    {
+                        if (fixture.HasExited || DateTime.UtcNow > until) throw new InvalidOperationException("AI test fixture must be foreground");
+                        fixture.Refresh();
+                        if (fixture.MainWindowHandle != 0) Native.SetForegroundWindow(fixture.MainWindowHandle);
+                        await Task.Delay(50);
+                    }
+                }
+                await ForegroundFixture(); await Task.Delay(150); fixture.Refresh();
+                var element = AutomationElement.FromHandle(fixture.MainWindowHandle).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "EditableSample"));
+                var value = (ValuePattern)element.GetCurrentPattern(ValuePattern.Pattern);
+                controller = new(owner, TestPaths.ProbeExecutable); controller.ConfigureAi(preferences, client);
+                controller.ConfigureActions(ActionCatalog.SetPlacement(new ActionSettings(), "ai", ActionPlacement.Bar));
+                controller.Automatic = true;
+                var fixtureBounds = element.Current.BoundingRectangle;
+                var fixtureDpi = Native.GetDpiForWindow(fixture.MainWindowHandle) / 96d;
+                var dragX = (int)(fixtureBounds.Left + 16 * fixtureDpi);
+                var dragY = (int)(fixtureBounds.Top + 23 * fixtureDpi);
+                Check(SetCursorPos(dragX, dragY),
+                    "AI pointer reaches disposable text for the first selection");
+                mouse_event(0x0002, 0, 0, 0, 0);
+                await Task.Delay(60);
+                var dragged = SetCursorPos(dragX + (int)(110 * fixtureDpi), dragY);
+                await Task.Delay(60);
+                mouse_event(0x0004, 0, 0, 0, 0);
+                Check(dragged, "AI pointer completes the first selection drag");
+                PopupWindow? firstBar = null;
+                var toolbarDeadline = DateTime.UtcNow.AddSeconds(4);
+                while ((firstBar = app.Windows.OfType<PopupWindow>().SingleOrDefault(window => window.IsVisible)) == null
+                    && DateTime.UtcNow < toolbarDeadline) await Task.Delay(20);
+                if (firstBar == null)
+                {
+                    var stages = SelectionDiagnostics.Shared.Snapshot().Select(item => $"{item.Stage}={item.Status}");
+                    throw new InvalidOperationException("First native selection did not show the toolbar. " + string.Join(", ", stages));
+                }
+                await app.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                var firstButton = firstBar.FindActionButton(TextAction.Ai);
+                var firstPoint = firstButton.PointToScreen(new Point(firstButton.ActualWidth / 2, firstButton.ActualHeight / 2));
+                Check(SetCursorPos((int)firstPoint.X, (int)firstPoint.Y), "AI pointer reaches the toolbar on its first presentation");
+                await Task.Delay(300);
+                var firstCalls = client.Calls;
+                var firstStatus = "";
+                void RecordFirstStatus(string status) => firstStatus = status;
+                controller.Status += RecordFirstStatus;
+                mouse_event(0x0002, 0, 0, 0, 0);
+                mouse_event(0x0004, 0, 0, 0, 0);
+                var firstDeadline = DateTime.UtcNow.AddSeconds(4);
+                while (controller.ActiveAiWindow?.IsVisible != true && DateTime.UtcNow < firstDeadline) await Task.Delay(20);
+                controller.Status -= RecordFirstStatus;
+                panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("First AI toolbar click did not open the panel. " + firstStatus);
+                Check(panel.IsVisible && panel.TargetValid && client.Calls == firstCalls,
+                    "AI opens from one native click on the first toolbar without sending a request");
+                panel.Close(); panel = null;
+                controller.Dispose(); controller = null;
                 AiManagementTest.Run(directory, Check);
                 await AiIconTest.RunAsync(directory, Check, Snapshot);
                 await AiServicesTest.RunAsync(directory, Check, Snapshot);
@@ -327,19 +389,12 @@ internal static class AiPanelTest
                     "AI minimum-size Markdown reader keeps alignment and its final line visible"); Snapshot(panel, "long-markdown-small-bottom.png");
                 panel.Close(); panel = null;
 
-                var start = new ProcessStartInfo(TestPaths.AppExecutable) { UseShellExecute = false }; start.ArgumentList.Add("--fixture"); fixture = Process.Start(start)!;
-                async Task ForegroundFixture()
-                {
-                    fixture.Refresh(); Native.SetForegroundWindow(fixture.MainWindowHandle);
-                    Console.WriteLine("WAITING: activate SnapBar P0 — Test Fixture if necessary (up to 60 seconds)");
-                    var until = DateTime.UtcNow.AddSeconds(60);
-                    while (Native.GetIdentity(Native.GetForegroundWindow())?.ProcessId != fixture.Id)
-                    { if (fixture.HasExited || DateTime.UtcNow > until) throw new InvalidOperationException("AI test fixture must be foreground"); await Task.Delay(50); fixture.Refresh(); }
-                }
-                await ForegroundFixture(); await Task.Delay(150); fixture.Refresh();
-                var element = AutomationElement.FromHandle(fixture.MainWindowHandle).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "EditableSample"));
-                var value = (ValuePattern)element.GetCurrentPattern(ValuePattern.Pattern); var before = value.Current.Value;
-                client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "AI fixture replacement"));
+                await ForegroundFixture(); element.SetFocus();
+                var initialSelection = ((TextPattern)element.GetCurrentPattern(TextPattern.Pattern)).DocumentRange.Clone();
+                initialSelection.MoveEndpointByRange(TextPatternRangeEndpoint.End, initialSelection, TextPatternRangeEndpoint.Start);
+                initialSelection.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 7);
+                initialSelection.Select();
+                var before = value.Current.Value;
                 controller = new(owner, TestPaths.ProbeExecutable); controller.ConfigureAi(preferences, client);
                 var shortcutPrompt = preferences.Settings.Prompts.First();
                 string? shortcutInstruction = null;
@@ -373,6 +428,9 @@ internal static class AiPanelTest
                 Button? Pinned(string id) => PresentationSource.CurrentSources.OfType<HwndSource>()
                     .Select(source => source.RootVisual).OfType<DependencyObject>().SelectMany(root => Children<Button>(root))
                     .FirstOrDefault(button => button.IsVisible && AutomationProperties.GetAutomationId(button) == "AiPinned_" + id);
+                var awayFromAi = Center(Button(bar, "MoreActions"));
+                Check(SetCursorPos(awayFromAi.X, awayFromAi.Y), "AI hover test starts outside the AI button");
+                await Task.Delay(50);
                 var hover = Center(aiButton);
                 Check(SetCursorPos(hover.X, hover.Y), "AI pointer reaches the selection toolbar");
                 await Task.Delay(520);

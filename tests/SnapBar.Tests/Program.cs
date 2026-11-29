@@ -227,7 +227,26 @@ Check("lazy native provider succeeds within same capture", () =>
         () => true, true, default, () => notices++).GetAwaiter().GetResult();
     return result.Response.Selection == selection && reads == 3 && notices == 1 && result.ProbeElapsedMs == 12;
 });
-foreach (var terminal in new[] { "no-selection", "password", "timeout", "target-changed", "provider-error", "busy", "helper-exited" })
+Check("focus settling during the original native capture can publish a freshly validated candidate", () =>
+{
+    var clock = new ManualTimeProvider();
+    int reads = 0;
+    var result = new NativeSelectionCapture(clock, clock.Wait).CaptureAsync(
+        _ => Task.FromResult(++reads == 1 ? new ProbeResponse("focus-unstable") : new("ok", selection)),
+        () => true, true, default, useVerifiedFallback: _ => throw new Exception("Unstable focus must not fall back to the clipboard"))
+        .GetAwaiter().GetResult();
+    return result.Response.Selection == selection && result.Attempts == 2
+        && clock.GetElapsedTime(0) == TimeSpan.FromMilliseconds(120);
+});
+Check("new input cancels an unstable focus capture before another provider query", () =>
+{
+    bool current = true;
+    var capture = new NativeSelectionCapture(wait: (_, _) => { current = false; return Task.CompletedTask; });
+    var result = capture.CaptureAsync(_ => Task.FromResult(new ProbeResponse("focus-unstable")),
+        () => current, true, default).GetAwaiter().GetResult();
+    return result.Response.Status == "target-changed" && result.Attempts == 1;
+});
+foreach (var terminal in new[] { "no-selection", "password", "timeout", "target-changed", "focus-changed", "provider-error", "busy", "helper-exited" })
     Check($"native {terminal} stops without retry", () =>
     {
         var clock = new ManualTimeProvider();

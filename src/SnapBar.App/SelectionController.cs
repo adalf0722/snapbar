@@ -433,7 +433,7 @@ public sealed partial class SelectionController : IDisposable
         "unsupported" => UiText.Get("SelectionController_011"),
         "password" => UiText.Get("SelectionController_012"),
         "timeout" => UiText.Get("SelectionController_013"),
-        "target-changed" or "focus-changed" or "selection-changed" or "expired" => UiText.Get("SelectionController_014"),
+        "target-changed" or "focus-changed" or "focus-unstable" or "selection-changed" or "expired" => UiText.Get("SelectionController_014"),
         "not-editable" => UiText.Get("SelectionController_015"),
         "invalid-action" => UiText.Get("SelectionController_016"),
         "invalid-link" => UiText.Get("SelectionController_017"),
