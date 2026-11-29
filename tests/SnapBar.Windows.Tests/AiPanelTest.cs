@@ -68,6 +68,11 @@ internal static class AiPanelTest
                 await AiServicesTest.RunAsync(directory, Check, Snapshot);
                 var snapshot = new SelectionSnapshot("ui", new(0, 1, 1), "# Literal source\n**keep original markers**", new(100, 100, 50, 20), false, 1, 43);
                 panel = new(snapshot, preferences, client: client); panel.Show(); panel.Activate(); await Task.Delay(100);
+                Check(Children<TextBlock>(panel).Any(x => AutomationProperties.GetAutomationId(x) == "AiActiveProvider"
+                        && x.IsVisible && x.Text == UiNames.Provider(compatible))
+                    && Children<TextBlock>(panel).Any(x => AutomationProperties.GetAutomationId(x) == "AiActiveModel"
+                        && x.IsVisible && x.Text == "fixture-model"),
+                    "AI panel visibly names the saved provider and model");
                 Border Pane(string id) => Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == id);
                 var originalPane = Pane("AiOriginalPane"); var resultPane = Pane("AiResultPane");
                 Check(originalPane.IsVisible && resultPane.IsVisible && !Button(panel, "AiCopy").IsEnabled

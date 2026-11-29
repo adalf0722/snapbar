@@ -24,7 +24,7 @@ internal sealed class AiCommandTrial : Expander, IDisposable
     internal AiCommandTrial(TextBox instruction, AiPreferences preferences, UiLanguage language, IAiTextClient? client = null)
     {
         this.instruction = instruction; this.preferences = preferences; this.language = language;
-        this.client = client ?? new AiHttpClient(); ownsClient = client == null;
+        this.client = client ?? new AiTextClient(); ownsClient = client == null;
         Header = language.Get("AiTry_Title"); Margin = new(0, 12, 0, 0);
         AutomationProperties.SetAutomationId(this, "AiCommandTrial");
         var body = new StackPanel();
@@ -76,7 +76,7 @@ internal sealed class AiCommandTrial : Expander, IDisposable
         if (string.IsNullOrWhiteSpace(sample.Text) || string.IsNullOrWhiteSpace(instruction.Text)) { status.Text = language.Get("AiTry_Ready"); return; }
         var profile = preferences.SelectedProfile;
         if (AiPolicy.ValidateProfile(profile) != null) { status.Text = language.Run(() => AiErrorMessages.Describe("settings-required")); return; }
-        var key = preferences.Secrets.Get(profile) ?? "";
+        var key = profile.Protocol == AiProtocol.CodexCli ? "" : preferences.Secrets.Get(profile) ?? "";
         if (profile.Protocol == AiProtocol.Responses && key.Length == 0) { status.Text = language.Run(() => AiErrorMessages.Describe("key-required")); return; }
         using var cancellation = new CancellationTokenSource(); request = cancellation; var current = revision;
         run.IsEnabled = false; stop.Visibility = Visibility.Visible; status.Text = language.Get("AiTry_Busy");

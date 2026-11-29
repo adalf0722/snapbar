@@ -1,0 +1,18 @@
+{
+  "title": "AI 面板支援 Codex CLI",
+  "summary": "使用已登入的 ChatGPT 帳號，就能在 SnapBar 摘要、翻譯或改寫選取的文字，無須設定 API Key。",
+  "highlights": [
+    "可沿用 AI 面板的指令、結果檢視與取消操作。",
+    "模型欄位可以留白使用 Codex 預設模型，或輸入帳號支援的模型 ID。"
+  ],
+  "usage": "安裝最新版 Codex CLI，在終端機執行 codex login 並使用 ChatGPT 帳號登入。到 SnapBar 的 AI 服務設定選擇 Codex CLI，測試連線後儲存。",
+  "en": {
+    "title": "Use Codex CLI in the AI Panel",
+    "summary": "Summarize, translate, or rewrite selected text in SnapBar using your signed-in ChatGPT account, with no API key setup.",
+    "highlights": [
+      "Use the same AI Panel commands, result view, and cancellation controls.",
+      "Leave the model field blank for the Codex default, or enter a model ID available to your account."
+    ],
+    "usage": "Install the latest Codex CLI, run codex login in a terminal, and sign in with ChatGPT. In SnapBar's AI services settings, select Codex CLI, test the connection, and save."
+  }
+}

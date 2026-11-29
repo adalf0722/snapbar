@@ -1,0 +1,16 @@
+{
+  "title": "AI 面板直接顯示目前服務",
+  "summary": "開始摘要、翻譯或改寫前，可直接從面板右上角確認目前使用的服務和模型。",
+  "highlights": [
+    "服務設定標出目前使用的服務，也會提示儲存後將切換到哪一個。"
+  ],
+  "usage": "開啟 AI 面板查看右上角。點擊服務名稱進入設定，選擇服務並儲存即可切換。",
+  "en": {
+    "title": "See the active service in the AI Panel",
+    "summary": "Check the active service and model at the top of the AI Panel before summarizing, translating, or rewriting text.",
+    "highlights": [
+      "Service settings show the active service and tell you which service will take effect after saving."
+    ],
+    "usage": "Open the AI Panel and look in the upper-right corner. Click the service name to open settings, choose a service, and save to switch."
+  }
+}

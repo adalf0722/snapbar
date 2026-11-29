@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace SnapBar.Core;
 
-public enum AiProtocol { Responses, ChatCompletions, Messages }
+public enum AiProtocol { Responses, ChatCompletions, Messages, CodexCli }
 public sealed record AiProviderProfile(string Id, string Name, AiProtocol Protocol, string Endpoint, string Model);
 public sealed record AiPrompt(string Id, string Name, string Instruction, string Category, string Keywords = "", string Icon = "spark");
 public sealed record AiSettings
@@ -41,6 +41,13 @@ public static class AiPolicy
     {
         if (profile == null || !Text(profile.Id, 1, 64) || !Text(profile.Name, 1, 64) || !Enum.IsDefined(profile.Protocol))
             return "ai-profile-invalid";
+        if (profile.Protocol == AiProtocol.CodexCli)
+        {
+            if (profile.Id != AiProviderCatalog.CodexId || profile.Endpoint != "") return "ai-profile-invalid";
+            return Text(profile.Model, 0, 128) && (profile.Model.Length == 0
+                || (char.IsAsciiLetterOrDigit(profile.Model[0]) && profile.Model.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')))
+                ? null : "ai-model-invalid";
+        }
         if (!Text(profile.Endpoint, 1, 2048) || profile.Endpoint.Any(char.IsWhiteSpace) || profile.Endpoint.Contains('\\')
             || !Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
@@ -54,8 +61,10 @@ public static class AiPolicy
 
     public static AiSettings Normalize(AiSettings settings)
     {
-        if (settings == null || settings.SchemaVersion != 1 || settings.Profiles == null || settings.Profiles.Length is < 1 or > 32
+        if (settings == null || settings.SchemaVersion != 1 || settings.Profiles == null || settings.Profiles.Length is < 1 or > 33
             || settings.Prompts == null || settings.Prompts.Length > 128)
+            throw new ProductValidationException("ai-settings-invalid");
+        if (settings.Profiles.Length == 33 && !settings.Profiles.Any(p => p?.Protocol == AiProtocol.CodexCli))
             throw new ProductValidationException("ai-settings-invalid");
         var profileIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var profile in settings.Profiles)

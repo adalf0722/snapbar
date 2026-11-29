@@ -209,7 +209,14 @@ internal static class SettingsNavigationTest
         UiAppearanceTest.Snapshot(main, "settings-ai-services-advanced.png");
         serviceAdvanced.IsExpanded = false; serviceScroll.ScrollToTop(); await Layout(main);
         var compatibleIndex = Array.FindIndex(main.AiPreferences.Settings.Profiles, profile => profile.Id == "compatible");
-        provider.SelectedIndex = compatibleIndex; model.Text = "disposable-local-model";
+        provider.SelectedIndex = compatibleIndex;
+        main.NavigateTo(SettingsCategory.About);
+        main.ExitChoiceProvider = _ => throw new InvalidOperationException("Browsing a service must not request a draft choice.");
+        check(main.TryResolveDraftsForExit() && main.AiPreferences.SelectedProfile.Id == "openai",
+            "settings browsing another service does not interrupt exit");
+        main.ExitChoiceProvider = null;
+        main.NavigateTo(SettingsCategory.AiServices);
+        model.Text = "disposable-local-model";
         check(services.IsDirty && main.AiPreferences.SelectedProfile.Id == "openai",
             "settings selecting a service changes only its draft before save");
         key.Password = "disposable-preview-key";

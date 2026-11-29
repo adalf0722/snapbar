@@ -1,0 +1,16 @@
+{
+  "title": "切換 AI 服務前看清生效設定",
+  "summary": "AI 服務設定將目前使用的服務與模型置於頁首，並在儲存按鈕旁顯示切換後的設定。",
+  "highlights": [
+    "連線測試會顯示測試的服務名稱，方便確認正在編輯的設定。"
+  ],
+  "usage": "在 AI 服務設定選擇新服務，確認頁尾顯示的服務與模型，再按「儲存並切換」。",
+  "en": {
+    "title": "See which AI service will take effect",
+    "summary": "AI service settings show the active provider and model at the top and the pending change beside the Save button.",
+    "highlights": [
+      "Connection tests name the service being tested so you can verify the settings you are editing."
+    ],
+    "usage": "In AI service settings, choose a service, check the provider and model shown in the footer, and select Save and switch."
+  }
+}

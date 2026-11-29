@@ -1358,14 +1358,11 @@ Results appear here after running.</value>
   <data name="AiSettingsPanel_Presentation_001" xml:space="preserve">
     <value>Save settings</value>
   </data>
-  <data name="AiSettingsPanel_Presentation_002" xml:space="preserve">
-    <value>Selected text is sent to your configured service only when you run a command.</value>
-  </data>
   <data name="AiSettingsPanel_Presentation_003" xml:space="preserve">
-    <value>Service</value>
+    <value>Edit service</value>
   </data>
   <data name="AiSettingsPanel_Presentation_004" xml:space="preserve">
-    <value>AI services</value>
+    <value>Service to edit</value>
   </data>
   <data name="AiSettingsPanel_Presentation_005" xml:space="preserve">
     <value>Get API key ↗</value>
@@ -1452,19 +1449,19 @@ Results appear here after running.</value>
     <value>Testing sends a small amount of text and may incur charges.</value>
   </data>
   <data name="AiSettingsPanel_Testing_003" xml:space="preserve">
-    <value>Could not read the key. Enter it again before testing.</value>
+    <value>Could not read the key for {0}. Re-enter it and test again.</value>
   </data>
   <data name="AiSettingsPanel_Testing_004" xml:space="preserve">
-    <value>Testing…</value>
+    <value>Testing {0}…</value>
   </data>
   <data name="AiSettingsPanel_Testing_005" xml:space="preserve">
-    <value>✓ Connected</value>
+    <value>✓ {0} connection successful</value>
   </data>
   <data name="AiSettingsPanel_Testing_006" xml:space="preserve">
-    <value>Not tested</value>
+    <value>{0} not tested</value>
   </data>
   <data name="AiSettingsPanel_Testing_007" xml:space="preserve">
-    <value>Test failed: </value>
+    <value>{0} test failed:</value>
   </data>
   <data name="AiSettingsWindow_000" xml:space="preserve">
     <value>SnapBar · AI settings</value>
@@ -3065,4 +3062,35 @@ Its enabled state will be preserved.</value>
   <data name="ActionsMenu_MoveMore" xml:space="preserve"><value>Move to More</value></data>
   <data name="ActionsMenu_Hide" xml:space="preserve"><value>Hide action</value></data>
   <data name="ActionsMenu_Show" xml:space="preserve"><value>Show action</value></data>
+  <data name="AiCodex_Account" xml:space="preserve">
+    <value>ChatGPT account</value>
+  </data>
+  <data name="AiCodex_Install" xml:space="preserve">
+    <value>Installation guide</value>
+  </data>
+  <data name="AiCodex_SetupHelp" xml:space="preserve">
+    <value>Install Codex CLI, then run codex login in a terminal and sign in with ChatGPT. Use Test connection below to check setup.</value>
+  </data>
+  <data name="AiCodex_ModelHelp" xml:space="preserve">
+    <value>Leave blank to use the Codex default, or enter a model ID available to your account.</value>
+  </data>
+  <data name="AiCodex_Missing" xml:space="preserve">
+    <value>Codex CLI was not found. Install Codex CLI and restart SnapBar.</value>
+  </data>
+  <data name="AiCodex_LoginRequired" xml:space="preserve">
+    <value>Sign in with ChatGPT using codex login in a terminal, then try again.</value>
+  </data>
+  <data name="AiCodex_Failed" xml:space="preserve">
+    <value>Codex CLI could not complete the request. Update Codex CLI and check the selected model and your account access.</value>
+  </data>
+  <data name="AiModel_Default" xml:space="preserve"><value>Default model</value></data>
+  <data name="AiModel_Unconfigured" xml:space="preserve"><value>Model not configured</value></data>
+  <data name="AiPanel_ServiceSettingsFor" xml:space="preserve"><value>Current service: {0}. Open AI service settings.</value></data>
+  <data name="AiSettings_ActiveService" xml:space="preserve"><value>Currently using</value></data>
+  <data name="AiSettings_PendingServiceSwitch" xml:space="preserve"><value>Save to use {0}.</value></data>
+  <data name="AiSettings_SaveAndSwitch" xml:space="preserve"><value>Save and switch</value></data>
+  <data name="AiSettings_SwitchService" xml:space="preserve"><value>Switch service</value></data>
+  <data name="AiSettings_ServiceSwitchPreview" xml:space="preserve"><value>Switch to {0}.</value></data>
+  <data name="AiSettings_IncompleteService" xml:space="preserve"><value>Complete the service setup to switch.</value></data>
+  <data name="AiSettings_IncompleteServiceDraft" xml:space="preserve"><value>Save these settings, then complete the service setup to switch.</value></data>
 </root>

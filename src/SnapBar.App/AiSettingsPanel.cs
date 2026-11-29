@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using SnapBar.Core;
 using SnapBar.Windows;
 
@@ -15,6 +16,10 @@ internal sealed partial class AiSettingsPanel : ContentControl, ISettingsDraft
     private ComboBox profiles = null!, model = null!;
     private TextBox endpoint = null!;
     private Expander advanced = null!;
+    private StackPanel apiKeyFields = null!, codexSetup = null!;
+    private TextBlock modelHelp = null!;
+    private TextBlock activeService = null!, saveLabel = null!;
+    private Run activeProvider = null!, activeModel = null!;
     private TextBlock customEndpointNotice = null!, protocolHint = null!, keyHelp = null!, keyPlaceholder = null!;
     private Button keyLink = null!, modelsLink = null!, replaceKey = null!, save = null!, discard = null!;
     private PasswordBox key = null!;
@@ -32,7 +37,7 @@ internal sealed partial class AiSettingsPanel : ContentControl, ISettingsDraft
     public string DraftName => HasPendingKeyChanges ? Text("AiSettingsPanel_000") : Text("AiSettingsPanel_001");
     internal bool HasPendingKeyChanges => key.Password.Length > 0 || removeKey.IsChecked == true
         || keyChanges.Keys.Any(scope => selected < 0 || scope != Scope(CurrentDraft()));
-    public bool IsDirty => selected >= 0 && (HasPendingKeyChanges || drafts[selected].Id != baselineSelected
+    public bool IsDirty => selected >= 0 && (HasPendingKeyChanges
         || !drafts.Select((p, i) => i == selected ? CurrentDraft() : p).SequenceEqual(baseline));
 
     public AiSettingsPanel(AiPreferences preferences, Action<Uri>? openLink = null, IAiTextClient? testClient = null, UiLanguage? language = null)
@@ -80,6 +85,10 @@ internal sealed partial class AiSettingsPanel : ContentControl, ISettingsDraft
             var profile = drafts[selected]; endpoint.Text = profile.Endpoint;
             editingKeyScope = null;
             var definition = AiProviderCatalog.Find(profile.Id);
+            var isCodex = profile.Protocol == AiProtocol.CodexCli;
+            apiKeyFields.Visibility = advanced.Visibility = isCodex ? Visibility.Collapsed : Visibility.Visible;
+            codexSetup.Visibility = isCodex ? Visibility.Visible : Visibility.Collapsed;
+            modelHelp.Text = Text(isCodex ? "AiCodex_ModelHelp" : "AiSettingsPanel_Presentation_013");
             var text = profile.Model;
             model.ItemsSource = definition?.Models ?? []; model.Text = text;
             advanced.IsExpanded = profile.Id == "compatible";
@@ -98,10 +107,15 @@ internal sealed partial class AiSettingsPanel : ContentControl, ISettingsDraft
             { key.Password = pending.Key ?? ""; removeKey.IsChecked = pending.Key == null; }
         }
         finally { syncing = false; }
-        ShowKeyStatus(); ShowEndpointNotice();
+        ShowKeyStatus(); ShowEndpointNotice(); RenderTestStatus();
     }
     private void ShowEndpointNotice()
     {
+        if (drafts[selected].Protocol == AiProtocol.CodexCli)
+        {
+            customEndpointNotice.Visibility = Visibility.Collapsed;
+            return;
+        }
         var definition = AiProviderCatalog.Find(drafts[selected].Id);
         var matches = definition != null && Uri.TryCreate(endpoint.Text.Trim(), UriKind.Absolute, out var current)
             && current.Equals(new Uri(definition.Profile.Endpoint));
@@ -110,20 +124,59 @@ internal sealed partial class AiSettingsPanel : ContentControl, ISettingsDraft
     private void UpdateState(bool saved = false)
     {
         var dirty = IsDirty;
-        state.Text = dirty ? Text("AiSettingsPanel_005") : saved ? Text("AiSettingsPanel_006") : "";
-        save.IsEnabled = dirty;
+        var active = preferences.SelectedProfile;
+        activeProvider.Text = UiNames.Provider(active, language);
+        activeModel.Text = " · " + UiNames.ProviderModel(active, language);
+        var viewed = selected >= 0 ? CurrentDraft() : null;
+        var switching = viewed != null && viewed.Id != active.Id;
+        var canSwitch = switching && AiPolicy.ValidateProfile(viewed!) == null;
+        if (canSwitch)
+        {
+            var service = UiNames.ProviderAndModel(viewed!, language);
+            state.Text = Text(dirty ? "AiSettings_PendingServiceSwitch" : "AiSettings_ServiceSwitchPreview", service);
+        }
+        else if (switching)
+            state.Text = Text(dirty ? "AiSettings_IncompleteServiceDraft" : "AiSettings_IncompleteService");
+        else
+            state.Text = dirty ? Text("AiSettingsPanel_005") : saved ? Text("AiSettingsPanel_006") : "";
+        state.FontWeight = canSwitch ? FontWeights.SemiBold : FontWeights.Normal;
+        state.FontSize = canSwitch ? 13 : 12;
+        state.Foreground = canSwitch ? ActionUi.Ink : ActionUi.Muted;
+        saveLabel.Text = Text(switching
+            ? dirty && canSwitch ? "AiSettings_SaveAndSwitch" : dirty ? "AiSettingsPanel_Presentation_001" : "AiSettings_SwitchService"
+            : "AiSettingsPanel_Presentation_001");
+        AutomationProperties.SetName(save, saveLabel.Text);
+        save.IsEnabled = dirty || canSwitch;
         discard.IsEnabled = dirty;
     }
-    private void OnPreferencesChanged() { if (!saving && !IsDirty) Discard(); }
-    public bool TrySave()
+    private void OnPreferencesChanged()
+    {
+        if (!saving && !IsDirty && (baselineSelected != preferences.Settings.SelectedProfileId
+            || !baseline.SequenceEqual(preferences.Settings.Profiles))) Discard();
+        else UpdateState();
+    }
+    internal bool TrySave()
+    {
+        var viewed = CurrentDraft();
+        var switchService = viewed.Id == preferences.Settings.SelectedProfileId || AiPolicy.ValidateProfile(viewed) == null;
+        return SaveDraft(switchService);
+    }
+    bool ISettingsDraft.TrySave() => !IsDirty || SaveDraft(switchService: false);
+
+    private bool SaveDraft(bool switchService)
     {
         if (testController.Busy) ResetTest();
         CaptureDraft(); var current = drafts[selected];
-        if (AiPolicy.ValidateProfile(current) is { } validation) { hint.Text = ValidationMessages.Describe(validation, language); return false; }
+        if (AiPolicy.ValidateProfile(current, requireModel: switchService) is { } validation)
+        { hint.Text = ValidationMessages.Describe(validation, language); return false; }
         saving = true;
         try
         {
-            var settings = preferences.Settings with { Profiles = drafts.ToArray(), SelectedProfileId = current.Id };
+            var settings = preferences.Settings with
+            {
+                Profiles = drafts.ToArray(),
+                SelectedProfileId = switchService ? current.Id : preferences.Settings.SelectedProfileId
+            };
             if (!preferences.TrySave(settings, out var error)) { hint.Text = error == null ? "" : UiText.Current(error, language?.Culture); return false; }
             baseline = preferences.Settings.Profiles.ToArray(); baselineSelected = preferences.Settings.SelectedProfileId;
             foreach (var (scope, change) in keyChanges.ToArray())

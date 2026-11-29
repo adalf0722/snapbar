@@ -58,7 +58,7 @@ internal static class AiRuntimeTest
             try { await client.ExecuteAsync(OpenAi, "fake", "source", "rewrite", cancellation.Token); return false; }
             catch (OperationCanceledException e) { return e.CancellationToken == cancellation.Token; }
         });
-        foreach (var definition in AiProviderCatalog.Definitions)
+        foreach (var definition in AiProviderCatalog.Definitions.Where(d => d.Profile.Protocol != AiProtocol.CodexCli))
         {
             var profile = definition.Profile with { Model = "fixture-model" };
             await Check("AI provider wire contract " + profile.Id, async () =>
@@ -92,6 +92,13 @@ internal static class AiRuntimeTest
                 return profile.Id == "compatible" ? result.Success && sent == 1 : result.Status == "key-required" && sent == 0;
             });
         }
+        await Check("AI HTTP client rejects the Codex profile before sending an HTTP request", async () =>
+        {
+            using var http = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("Unexpected network request")));
+            using var client = new AiHttpClient(http);
+            var profile = AiProviderCatalog.Find(AiProviderCatalog.CodexId)!.Profile;
+            return (await client.ExecuteAsync(profile, "", "source", "rewrite", default)).Status == "settings-required";
+        });
         foreach (var endpoint in new[] { "https://example.invalid/chat", "http://127.0.0.1:11434/chat", "https://api.openai.com/v1/chat/completions" })
             await Check("AI compatible empty key endpoint " + endpoint, async () =>
             {

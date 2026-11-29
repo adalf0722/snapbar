@@ -129,6 +129,21 @@ internal static class AiServicesTest
             var advanced = Find<Expander>(window, "AiAdvancedSettings");
             var model = Find<ComboBox>(window, "AiModel");
             var endpoint = Find<TextBox>(window, "AiEndpoint");
+            var activeService = Find<TextBlock>(window, "AiSavedService");
+            var footerStatus = Find<TextBlock>(window, "AiDirtyStatus");
+            var saveService = Find<Button>(window, "SaveAiSettings");
+            check(activeService.Text.EndsWith("OpenAI · legacy-private-model") && footerStatus.Text == "",
+                "service settings name the saved provider and model");
+            var providerEditor = Find<ComboBox>(window, "AiProvider");
+            providerEditor.SelectedIndex = 1;
+            check(!preferences.Drafts.Any(draft => draft.IsDirty) && preferences.SelectedProfile.Id == "openai"
+                && footerStatus.Text == "完成服務設定後即可切換。" && !saveService.IsEnabled
+                && !Find<Button>(window, "DiscardAiSettings").IsEnabled,
+                "browsing an unconfigured service leaves no exit draft and cannot switch");
+            providerEditor.SelectedIndex = Array.FindIndex(original.Profiles, profile => profile.Protocol == AiProtocol.CodexCli);
+            check(!panel.IsDirty && saveService.IsEnabled && AutomationProperties.GetName(saveService) == "切換服務",
+                "a configured service can be switched explicitly without creating an exit draft");
+            providerEditor.SelectedIndex = 0;
             model.Text = "navigation-draft";
             window.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
             check(Find<ComboBox>(window, "AiProvider").IsKeyboardFocusWithin,
@@ -155,12 +170,13 @@ internal static class AiServicesTest
             check(testClient.Calls.Count == 1 && testClient.Calls[0].Profile.Model == "typed-model", "explicit test sends unsaved model draft");
             testClient.Requests[0].SetResult(new(true, "private response"));
             await Task.Delay(40);
-            check(Find<TextBlock>(window, "AiServiceTestStatus").Text == "✓ 連線成功" && panel.IsDirty, "successful test preserves dirty draft");
+            check(Find<TextBlock>(window, "AiServiceTestStatus").Text == "✓ OpenAI 連線成功" && panel.IsDirty, "successful test preserves dirty draft");
             var providers = Find<ComboBox>(window, "AiProvider");
-            check(providers.Items.Count == 9 && links.Count == 0, "nine services load without opening a browser");
+            check(providers.Items.Count == original.Profiles.Length && links.Count == 0, "services load without opening a browser");
             var key = Find<PasswordBox>(window, "AiApiKey");
             void Click(string id) => Find<Button>(window, id).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            for (var i = 0; i < original.Profiles.Length; i++)
+            var codexIndex = Array.FindIndex(original.Profiles, profile => profile.Protocol == AiProtocol.CodexCli);
+            for (var i = 0; i < codexIndex; i++)
             {
                 providers.SelectedIndex = i; window.UpdateLayout();
                 var profile = original.Profiles[i]; var definition = AiProviderCatalog.Find(profile.Id)!;
@@ -185,13 +201,33 @@ internal static class AiServicesTest
                     "custom service hides absent official links");
             }
             var calls = links.Count;
-            for (var i = 0; i < original.Profiles.Length; i++)
+            for (var i = 0; i < codexIndex; i++)
             {
                 providers.SelectedIndex = i;
                 check(model.Text == "manual-" + i && endpoint.Text == "https://fixture.invalid/provider/" + i && key.Password == "disposable-key-" + i,
                     original.Profiles[i].Id + " preserves independent model endpoint and key drafts");
             }
             check(links.Count == calls, "switching services never opens official links");
+            providers.SelectedIndex = codexIndex; window.UpdateLayout();
+            check(!key.IsVisible && !advanced.IsVisible && model.Text == "", "Codex settings show an optional model and hide HTTP credentials and endpoint");
+            check(activeService.Text.EndsWith("OpenAI · legacy-private-model")
+                && footerStatus.Text == "儲存後改用 Codex CLI · 預設模型。"
+                && AutomationProperties.GetName(saveService) == "儲存並切換",
+                "editing another service keeps the saved provider visible and explains the pending switch");
+            Click("AiCodexInstall");
+            check(links[^1].AbsoluteUri == AiProviderCatalog.Find(AiProviderCatalog.CodexId)!.KeyUrl, "Codex uses its official installation guide");
+            Click("AiTestService");
+            check(testClient.Calls[^1].Profile.Protocol == AiProtocol.CodexCli && testClient.Calls[^1].Profile.Model == ""
+                && testClient.Calls[^1].Key == "", "Codex tests its default model without an API key");
+            testClient.Requests[^1].SetResult(new(true, "OK")); await Task.Delay(40);
+            check(Find<TextBlock>(window, "AiServiceTestStatus").Text == "✓ Codex CLI 連線成功"
+                && activeService.Text.EndsWith("OpenAI · legacy-private-model"),
+                "successful draft test names the tested provider without changing the active one");
+            snapshot(window, "services-codex-cli.png");
+            model.Text = "gpt-6.2-sol";
+            check(footerStatus.Text == "儲存後改用 Codex CLI · gpt-6.2-sol。", "switch preview follows the edited model");
+            providers.SelectedIndex = 0; providers.SelectedIndex = codexIndex;
+            check(model.Text == "gpt-6.2-sol", "Codex model override is retained when switching drafts");
             providers.SelectedIndex = 0; endpoint.Text = legacy.Endpoint.ToUpperInvariant();
             check(Find<TextBlock>(window, "AiCustomEndpointNotice").Visibility == Visibility.Visible, "endpoint path case remains significant");
             endpoint.Text = "https://API.OPENAI.COM:443/v1/responses";
@@ -204,6 +240,22 @@ internal static class AiServicesTest
                 && Find<Button>(window, "SaveAiSettings").Focusable && Find<Button>(window, "SaveAiSettings").Focus(),
                 "minimum window test and save controls accept keyboard focus");
             snapshot(window, "services-small-advanced.png");
+            panel.Discard();
+            providers.SelectedIndex = codexIndex;
+            check(panel.TrySave() && activeService.Text.EndsWith("Codex CLI · 預設模型")
+                && !footerStatus.Text.Contains("儲存後") && AutomationProperties.GetName(saveService) == "儲存設定",
+                "saving updates the active service and clears the pending switch");
+            providers.SelectedIndex = 0;
+            panel.Discard();
+            check(providers.SelectedIndex == codexIndex && footerStatus.Text == "",
+                "discard restores the saved service and clears the pending switch");
+            providers.SelectedIndex = 0;
+            check(panel.TrySave(), "service fixture restores OpenAI for the following checks");
+            providers.SelectedIndex = codexIndex;
+            model.Text = "gpt-6.2-sol";
+            check(panel.IsDirty && ((ISettingsDraft)panel).TrySave() && !panel.IsDirty
+                && preferences.SelectedProfile.Id == "openai" && preferences.Settings.Profiles[codexIndex].Model == "gpt-6.2-sol",
+                "saving edited settings through the exit flow preserves the active service");
         }
         finally { panel.Detach(); window.Close(); }
         var failurePanel = new AiSettingsPanel(preferences, _ => throw new InvalidOperationException("private diagnostic"));
@@ -279,38 +331,38 @@ internal static class AiServicesTest
             check(client.Calls[^1].Source == AiServiceTestController.Source && client.Calls[^1].Instruction == AiServiceTestController.Instruction,
                 "settings test uses fixed source and instruction");
             Find<Expander>(window, "AiAdvancedSettings").IsExpanded = true;
-            check(status.Text == "測試中…", "advanced expansion does not cancel test");
+            check(status.Text == "正在測試 OpenAI…", "advanced expansion does not cancel test");
             client.Requests[^1].SetResult(new(true, "private test output")); await Task.Delay(40);
-            check(status.Text == "✓ 連線成功" && panel.IsDirty && cancel.Visibility == Visibility.Collapsed, "testing success is separate from dirty state and hides cancellation");
+            check(status.Text == "✓ OpenAI 連線成功" && panel.IsDirty && cancel.Visibility == Visibility.Collapsed, "testing success is separate from dirty state and hides cancellation");
             snapshot(window, "services-test-success.png");
             var editor = (TextBox)model.Template.FindName("PART_EditableTextBox", model);
             editor.Text = "keyboard-edited-model";
-            check(status.Text == "尚未測試", "typing in actual editable model resets test status");
+            check(status.Text == "OpenAI 尚未測試", "typing in actual editable model resets test status");
             Click("AiReplaceKey");
             key.Password = "draft-fixture-key";
-            check(status.Text == "尚未測試", "key edit clears previous test success");
+            check(status.Text == "OpenAI 尚未測試", "key edit clears previous test success");
             endpoint.Text = "https://fixture.invalid/v1/responses";
             Test();
             check(client.Calls[^1].Profile.Endpoint == endpoint.Text && client.Calls[^1].Profile.Model == model.Text
                 && client.Calls[^1].Key == key.Password, "test uses unsaved endpoint model and key");
             key.Clear(); await Task.Delay(20);
-            check(status.Text == "尚未測試", "editing pending key cancels test");
+            check(status.Text == "OpenAI 尚未測試", "editing pending key cancels test");
             client.Requests[^1].SetResult(new(true, "late response")); await Task.Delay(20);
-            check(status.Text == "尚未測試", "late completion cannot update edited draft");
+            check(status.Text == "OpenAI 尚未測試", "late completion cannot update edited draft");
             Test(); check(client.Calls[^1].Key == "", "new endpoint cannot reuse old endpoint secret");
             Click("AiCancelServiceTest"); await Task.Delay(20);
             endpoint.Text = profile.Endpoint; remove.IsChecked = true;
             Test(); check(client.Calls[^1].Key == "", "explicit removal passes empty key despite saved secret");
             panel.Discard(); await Task.Delay(20);
-            check(status.Text == "尚未測試", "discard cancels pending test");
+            check(status.Text == "OpenAI 尚未測試", "discard cancels pending test");
             model.Text = "draft-model";
             Test(); providers.SelectedIndex = 1; await Task.Delay(20);
-            check(status.Text == "尚未測試", "switching provider cancels pending test");
+            check(status.Text == "Gemini 尚未測試", "switching provider cancels pending test and names the newly selected provider");
             providers.SelectedIndex = 0; Test();
             panel.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent)); await Task.Delay(20);
-            check(status.Text == "尚未測試", "unload cancels pending test without disposing page");
+            check(status.Text == "OpenAI 尚未測試", "unload cancels pending test without disposing page");
             Test(); Click("AiCancelServiceTest"); await Task.Delay(20);
-            check(client.Calls.Count > 5 && status.Text == "尚未測試", "page can test again after unload");
+            check(client.Calls.Count > 5 && status.Text == "OpenAI 尚未測試", "page can test again after unload");
             var callsBeforeInvalid = client.Calls.Count;
             model.Text = ""; Test();
             check(client.Calls.Count == callsBeforeInvalid, "invalid draft is rejected before sending");
@@ -320,16 +372,16 @@ internal static class AiServicesTest
                 "all service test edits and requests preserve every isolated settings file byte");
             Click("AiReplaceKey"); key.Password = "saved-new-key"; Test();
             client.Requests[^1].SetResult(new(true, "private success")); await Task.Delay(40);
-            check(panel.TrySave() && status.Text == "✓ 連線成功" && !panel.IsDirty && key.Password == ""
+            check(panel.TrySave() && status.Text == "✓ OpenAI 連線成功" && !panel.IsDirty && key.Password == ""
                 && !save.IsEnabled && !discard.IsEnabled && key.Visibility == Visibility.Collapsed,
                 "save clears password programmatically while preserving effective-key test success");
             model.Text = "failure-model"; Test();
             client.Requests[^1].SetResult(new(false, "private failure", "network")); await Task.Delay(40);
             snapshot(window, "services-test-failure.png");
-            check(status.Text.StartsWith("測試失敗") && panel.TrySave() && status.Text.StartsWith("測試失敗"), "failed test still permits saving and save does not claim test success");
+            check(status.Text.StartsWith("OpenAI 測試失敗") && panel.TrySave() && status.Text.StartsWith("OpenAI 測試失敗"), "failed test still permits saving and save does not claim test success");
             Test(); panel.Detach(); await Task.Delay(20);
             client.Requests[^1].SetResult(new(true, "late detached output")); await Task.Delay(20);
-            check(status.Text == "尚未測試", "detach cancels and ignores late response");
+            check(status.Text == "OpenAI 尚未測試", "detach cancels and ignores late response");
             check(!client.Disposed, "settings panel never disposes injected client");
         }
         finally { panel.Detach(); window.Close(); }
@@ -338,7 +390,7 @@ internal static class AiServicesTest
         try
         {
             reopenedWindow.Show(); await Task.Delay(20);
-            check(Find<TextBlock>(reopenedWindow, "AiServiceTestStatus").Text == "尚未測試", "reopening settings never restores test success");
+            check(Find<TextBlock>(reopenedWindow, "AiServiceTestStatus").Text == "OpenAI 尚未測試", "reopening settings never restores test success");
         }
         finally { reopened.Detach(); reopenedWindow.Close(); }
     }

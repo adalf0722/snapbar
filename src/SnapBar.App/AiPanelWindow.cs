@@ -23,7 +23,7 @@ internal sealed partial class AiPanelWindow : Window
     private readonly Func<bool>? localCanApply;
     private readonly TextBox input = null!;
     private readonly FrameworkElement original;
-    private readonly TextBlock basis, hint, count, status, version, execution, placeholder, modelLabel;
+    private readonly TextBlock basis, hint, count, status, version, execution, placeholder, providerLabel, modelLabel;
     private readonly Button direct, stop, restart, resume, previous, next, copy, replace, model, toggleCommands;
     private readonly Grid commandRows;
     private readonly StackPanel commandViews;
@@ -70,13 +70,30 @@ internal sealed partial class AiPanelWindow : Window
         Func<string, Task<bool>>? apply, IAiTextClient? client)
     {
         this.selection = selection; this.localCanApply = localCanApply; this.preferences = preferences; this.apply = apply; ownsClient = client == null;
-        this.client = client ?? new AiHttpClient(); lastProfile = preferences.SelectedProfile; Session = new(text);
+        this.client = client ?? new AiTextClient(); lastProfile = preferences.SelectedProfile; Session = new(text);
         ActionUi.Setup(this, language.Get("AiPanelWindow_000"), 800, 650); MinWidth = 680; MinHeight = 500; Topmost = true;
         var root = new DockPanel { Margin = new(20, 8, 20, 16) }; var header = new DockPanel { Margin = new(0, 0, 0, 8) };
         model = QuietButton("", ShowSettings); model.HorizontalAlignment = HorizontalAlignment.Right;
-        model.MaxWidth = 240; model.Padding = new(8); model.MinHeight = 28;
-        modelLabel = ActionUi.Text(language.Get("AiPanelWindow_001"), 13, ActionUi.Muted); modelLabel.TextWrapping = TextWrapping.NoWrap; modelLabel.TextTrimming = TextTrimming.CharacterEllipsis;
-        model.Content = modelLabel;
+        model.MaxWidth = 320; model.Padding = new(8); model.MinHeight = 28;
+        providerLabel = ActionUi.Heading("", 13);
+        providerLabel.MaxWidth = 152;
+        providerLabel.TextWrapping = TextWrapping.NoWrap;
+        providerLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+        AutomationProperties.SetAutomationId(providerLabel, "AiActiveProvider");
+        modelLabel = ActionUi.Text("", 13, ActionUi.Muted);
+        modelLabel.TextWrapping = TextWrapping.NoWrap;
+        modelLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+        AutomationProperties.SetAutomationId(modelLabel, "AiActiveModel");
+        var serviceContent = new DockPanel();
+        var settingsIcon = ActionUi.Icon("settings", ActionUi.Muted, 16);
+        settingsIcon.VerticalAlignment = VerticalAlignment.Center;
+        settingsIcon.Margin = new(8, 0, 0, 0);
+        DockPanel.SetDock(settingsIcon, Dock.Right);
+        serviceContent.Children.Add(settingsIcon);
+        serviceContent.Children.Add(providerLabel);
+        serviceContent.Children.Add(ActionUi.Text(" · ", 13, ActionUi.Muted));
+        serviceContent.Children.Add(modelLabel);
+        model.Content = serviceContent;
         AutomationProperties.SetAutomationId(model, "AiServiceSettings");
         toggleCommands = QuietButton(language.Get("AiPanel_HideCommands"), ToggleCommands);
         toggleCommands.HorizontalAlignment = HorizontalAlignment.Left;
@@ -341,7 +358,7 @@ internal sealed partial class AiPanelWindow : Window
     private void OnPreferencesChanged()
     {
         if (lastProfile != preferences.SelectedProfile) { Stop(); lastProfile = preferences.SelectedProfile; }
-        RefreshCategories(); RenderCommands(); model.ToolTip = UiNames.Provider(preferences.SelectedProfile, language) + " · " + preferences.SelectedProfile.Model;
+        RefreshCategories(); RenderCommands();
     }
     private void RefreshCategories()
     {
@@ -358,8 +375,11 @@ internal sealed partial class AiPanelWindow : Window
         basis.Text = UiText.Join(language.Get("AiPanel_RewriteSource"), BasisName(Session.BasisId)); basis.ToolTip = basis.Text;
         restart.Visibility = Session.BasisId == null ? Visibility.Collapsed : Visibility.Visible;
         var profile = preferences.SelectedProfile;
-        modelLabel.Text = language.Get("AiPanel_ServiceSettings");
-        AutomationProperties.SetName(model, language.Get("AiPanelWindow_039")); model.ToolTip = UiNames.Provider(profile, language) + " · " + profile.Model;
+        providerLabel.Text = UiNames.Provider(profile, language);
+        modelLabel.Text = UiNames.ProviderModel(profile, language);
+        var serviceLabel = language.Get("AiPanel_ServiceSettingsFor", UiNames.ProviderAndModel(profile, language));
+        AutomationProperties.SetName(model, serviceLabel);
+        model.ToolTip = serviceLabel;
         resume.Visibility = Session.Current != null && Session.BasisId != Session.Current.Id ? Visibility.Visible : Visibility.Collapsed;
         resume.Content = language.Get("AiPanel_UseCurrent");
         restart.IsEnabled = resume.IsEnabled = !Session.Busy;
@@ -419,7 +439,7 @@ internal sealed partial class AiPanelWindow : Window
         var instructionName = savedPrompt == null ? language.Get("AiPanelWindow_055") : UiNames.Prompt(savedPrompt, language);
         var profile = preferences.SelectedProfile;
         if (AiPolicy.ValidateProfile(profile) != null) { hint.Text = language.Get("AiPanelWindow_056"); return; }
-        var key = preferences.Secrets.Get(profile) ?? "";
+        var key = profile.Protocol == AiProtocol.CodexCli ? "" : preferences.Secrets.Get(profile) ?? "";
         if (profile.Protocol == AiProtocol.Responses && key.Length == 0) { hint.Text = language.Get("AiPanelWindow_057"); return; }
         AiRequestTicket ticket;
         try { ticket = Session.Begin(instruction); } catch (ArgumentException) { hint.Text = language.Get("AiPanelWindow_058"); return; }

@@ -14,6 +14,9 @@ internal static class AiErrorMessages
         "too-large" => UiText.Get("AiErrorMessages_007"),
         "incomplete" => UiText.Get("AiErrorMessages_008"),
         "refused" => UiText.Get("AiErrorMessages_009"),
+        "codex-missing" => UiText.Get("AiCodex_Missing"),
+        "codex-login" => UiText.Get("AiCodex_LoginRequired"),
+        "codex-failed" => UiText.Get("AiCodex_Failed"),
         _ => UiText.Get("AiErrorMessages_010")
     };
 }

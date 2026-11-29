@@ -5,6 +5,7 @@ public sealed record AiProviderDefinition(AiProviderProfile Profile, AiModelSugg
 
 public static class AiProviderCatalog
 {
+    public const string CodexId = "codex-cli";
     // Documentation verification only; suggestions do not imply account access or live API testing.
     private const string VerifiedOn = "2026-11-03";
     private static readonly AiProviderDefinition[] defaults =
@@ -26,7 +27,9 @@ public static class AiProviderCatalog
         new(new("minimax", "MiniMax", AiProtocol.ChatCompletions, "https://api.minimax.io/v1/chat/completions", ""),
             [new("MiniMax-M3.1-Flash", "MiniMax M3.1 Flash")], "https://platform.minimax.io/console/keys", "https://platform.minimax.io/docs/guides/models-intro", VerifiedOn),
         new(new("compatible", "自訂相容服務", AiProtocol.ChatCompletions, "http://localhost:11434/v1/chat/completions", ""),
-            [], null, null, VerifiedOn)
+            [], null, null, VerifiedOn),
+        new(new(CodexId, "Codex CLI", AiProtocol.CodexCli, "", ""),
+            [], "https://learn.chatgpt.com/docs/cli", "https://learn.chatgpt.com/docs/models?surface=cli", "2026-11-29")
     ];
 
     private static AiProviderDefinition Copy(AiProviderDefinition definition) => definition with

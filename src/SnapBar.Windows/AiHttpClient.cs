@@ -24,7 +24,7 @@ public sealed class AiHttpClient : IAiTextClient, IDisposable
     public async Task<AiTextResult> ExecuteAsync(AiProviderProfile profile, string apiKey, string sourceText, string instruction, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (AiPolicy.ValidateProfile(profile) != null || string.IsNullOrWhiteSpace(sourceText)
+        if (AiPolicy.ValidateProfile(profile) != null || profile.Protocol == AiProtocol.CodexCli || string.IsNullOrWhiteSpace(sourceText)
             || string.IsNullOrWhiteSpace(instruction) || instruction.Length > 8192) return Failure("settings-required");
         if (sourceText.Length > MaximumText) return Failure("too-large");
         if (apiKey == null || apiKey.Length > 8192 || apiKey.Any(char.IsControl)) return Failure("key-required");

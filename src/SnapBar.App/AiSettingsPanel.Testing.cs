@@ -9,7 +9,7 @@ namespace SnapBar.App;
 
 internal sealed partial class AiSettingsPanel
 {
-    private AiHttpClient? ownedTestClient;
+    private AiTextClient? ownedTestClient;
     private AiServiceTestController testController = null!;
     private Button testService = null!, cancelServiceTest = null!;
     private TextBlock testStatus = null!;
@@ -17,7 +17,7 @@ internal sealed partial class AiSettingsPanel
 
     private void InitializeTesting(StackPanel fields, IAiTextClient? client)
     {
-        testController = new(client ?? (ownedTestClient = new AiHttpClient()));
+        testController = new(client ?? (ownedTestClient = new AiTextClient()));
         var buttons = new WrapPanel { Margin = new(0, 16, 0, 0) };
         testService = ActionUi.Button(Text("AiSettingsPanel_Testing_000"), async () => await RunTestAsync());
         AutomationProperties.SetAutomationId(testService, "AiTestService"); buttons.Children.Add(testService);
@@ -25,6 +25,7 @@ internal sealed partial class AiSettingsPanel
         AutomationProperties.SetAutomationId(cancelServiceTest, "AiCancelServiceTest"); buttons.Children.Add(cancelServiceTest);
         testStatus = ActionUi.Text("", 12, ActionUi.Muted);
         testStatus.Margin = new(6, 8, 0, 8);
+        SettingsFeedback.Live(testStatus);
         AutomationProperties.SetAutomationId(testStatus, "AiServiceTestStatus"); buttons.Children.Add(testStatus);
         fields.Children.Add(buttons);
         var cost = ActionUi.Text(Text("AiSettingsPanel_Testing_002"), 12, ActionUi.Muted);
@@ -35,6 +36,7 @@ internal sealed partial class AiSettingsPanel
 
     private string EffectiveTestKey(AiProviderProfile profile)
     {
+        if (profile.Protocol == AiProtocol.CodexCli) return "";
         if (removeKey.IsChecked == true) return "";
         if (key.Password.Length > 0) return key.Password;
         if (keyChanges.TryGetValue(Scope(profile), out var pending)) return pending.Key ?? "";
@@ -46,13 +48,18 @@ internal sealed partial class AiSettingsPanel
         if (testingDisposed || testController.Busy) return;
         var profile = CurrentDraft();
         if (AiPolicy.ValidateProfile(profile) is { } validation)
-        { ResetTest(); testStatus.Text = ValidationMessages.Describe(validation, language); return; }
+        {
+            ResetTest();
+            testStatus.Text = UiText.Join(Text("AiSettingsPanel_Testing_007", UiNames.Provider(profile, language)),
+                ValidationMessages.Describe(validation, language));
+            return;
+        }
         string effectiveKey;
         try { effectiveKey = EffectiveTestKey(profile); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or System.Security.Cryptography.CryptographicException or ArgumentException
             or InvalidOperationException or System.ComponentModel.Win32Exception)
-        { ResetTest(); testStatus.Text = Text("AiSettingsPanel_Testing_003"); return; }
+        { ResetTest(); testStatus.Text = Text("AiSettingsPanel_Testing_003", UiNames.Provider(profile, language)); return; }
         await testController.StartAsync(profile, effectiveKey);
     }
 
@@ -65,11 +72,12 @@ internal sealed partial class AiSettingsPanel
         cancelServiceTest.Visibility = testController.Busy ? Visibility.Visible : Visibility.Collapsed;
         testStatus.Foreground = testController.Status == "success" ? ActionUi.Brush("#237346")
             : testController.Status is "testing" or "untested" ? ActionUi.Muted : System.Windows.Media.Brushes.Firebrick;
+        var provider = UiNames.Provider(selected >= 0 ? drafts[selected] : preferences.SelectedProfile, language);
         testStatus.Text = testController.Status switch
         {
-            "testing" => Text("AiSettingsPanel_Testing_004"), "success" => Text("AiSettingsPanel_Testing_005"),
-            "untested" => Text("AiSettingsPanel_Testing_006"),
-            _ => UiText.Join(Text("AiSettingsPanel_Testing_007"), UiText.Current(AiErrorMessages.Describe(testController.Status), language?.Culture))
+            "testing" => Text("AiSettingsPanel_Testing_004", provider), "success" => Text("AiSettingsPanel_Testing_005", provider),
+            "untested" => Text("AiSettingsPanel_Testing_006", provider),
+            _ => UiText.Join(Text("AiSettingsPanel_Testing_007", provider), UiText.Current(AiErrorMessages.Describe(testController.Status), language?.Culture))
         };
     }
 

@@ -24,6 +24,10 @@ internal static class UiNames
     }
     internal static string Provider(AiProviderProfile profile, UiLanguage? language = null) => profile.Id == "compatible" && profile.Name == "自訂相容服務"
         ? Get("Provider_Compatible", language) : UserText(profile.Name);
+    internal static string ProviderModel(AiProviderProfile profile, UiLanguage? language = null) => profile.Model.Length > 0
+        ? UserText(profile.Model) : Get(profile.Protocol == AiProtocol.CodexCli ? "AiModel_Default" : "AiModel_Unconfigured", language);
+    internal static string ProviderAndModel(AiProviderProfile profile, UiLanguage? language = null) =>
+        Provider(profile, language) + " · " + ProviderModel(profile, language);
     internal static string PromptDescription(AiPrompt prompt)
     {
         if (OriginalPrompts.TryGetValue(prompt.Id, out var original) && prompt.Instruction == original.Instruction)

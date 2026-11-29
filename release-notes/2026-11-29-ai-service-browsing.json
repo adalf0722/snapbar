@@ -1,0 +1,18 @@
+{
+  "title": "瀏覽 AI 服務可直接離開",
+  "summary": "只查看其他 AI 服務的設定時，可以直接離開，無須先捨棄變更。",
+  "highlights": [
+    "模型、網址或金鑰有實際修改時，結束前仍會提醒儲存。",
+    "已設定的服務可用「切換服務」立即啟用。"
+  ],
+  "usage": "在 AI 服務設定選擇服務即可查看，需要啟用時再按「切換服務」。",
+  "en": {
+    "title": "Browse AI services without an exit prompt",
+    "summary": "Look through other AI service settings and leave without having to discard changes.",
+    "highlights": [
+      "The exit prompt still protects edits to models, endpoints, and keys.",
+      "Use Switch service to activate a configured provider."
+    ],
+    "usage": "Choose a service in AI settings to view it. Select Switch service when you want to activate it."
+  }
+}

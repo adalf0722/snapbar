@@ -9,7 +9,7 @@ internal static class AiRuntimeTests
         var defaults = new AiSettings();
         bool Reject(Action action) { try { action(); return false; } catch (ArgumentException) { return true; } }
         check("AI defaults leave models unset and pin stable prompt ids", () => defaults.Profiles.All(p => p.Model == "")
-            && defaults.Profiles.Length == 9 && defaults.Prompts.Length == 7
+            && defaults.Profiles.Length == 10 && defaults.Prompts.Length == 7
             && defaults.PinnedIds.SequenceEqual(new[] { "improve", "shorten", "translate-en" }));
         check("AI search finds English aliases globally despite browsing category", () => AiPolicy.Search(defaults, "TRANSLATE english", "寫作").Select(p => p.Id).SequenceEqual(new[] { "translate-en", "translate-zh-en" }));
         check("AI search requires every query word", () => AiPolicy.Search(defaults, "grammar nonexistent-alias").Count == 0);

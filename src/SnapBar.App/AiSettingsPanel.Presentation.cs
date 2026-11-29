@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using SnapBar.Core;
@@ -14,8 +15,18 @@ internal sealed partial class AiSettingsPanel
     private void InitializePresentation(Action<Uri> launch, IAiTextClient? testClient)
     {
         var body = new Grid();
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        activeService = ActionUi.Text("", 14);
+        activeService.Margin = new(0, 0, 0, 12);
+        activeService.Inlines.Add(new Run(Text("AiSettings_ActiveService")) { Foreground = ActionUi.Muted });
+        activeService.Inlines.Add(new Run("  "));
+        activeService.Inlines.Add(activeProvider = new Run { FontSize = 16, FontWeight = FontWeights.SemiBold });
+        activeService.Inlines.Add(activeModel = new Run { Foreground = ActionUi.Muted });
+        AutomationProperties.SetAutomationId(activeService, "AiSavedService");
+        SettingsFeedback.Live(activeService);
+        body.Children.Add(activeService);
         var footer = new StackPanel { Margin = new(0, 12, 0, 0) };
         hint = ActionUi.Text("", 12, Brushes.Firebrick);
         AutomationProperties.SetAutomationId(hint, "AiSettingsError");
@@ -29,35 +40,40 @@ internal sealed partial class AiSettingsPanel
         discard = ActionUi.Button(Text("AiSettingsPanel_Presentation_000"), Discard);
         AutomationProperties.SetAutomationId(discard, "DiscardAiSettings"); buttons.Children.Add(discard);
         save = ActionUi.Button(Text("AiSettingsPanel_Presentation_001"), () => TrySave(), primary: true);
+        save.Content = saveLabel = ActionUi.Text(Text("AiSettingsPanel_Presentation_001"), 13, Brushes.White);
         save.Margin = new(0);
         AutomationProperties.SetAutomationId(save, "SaveAiSettings"); buttons.Children.Add(save);
         DockPanel.SetDock(buttons, Dock.Right); footerRow.Children.Add(buttons);
         state = ActionUi.Text("", 12, ActionUi.Muted);
+        state.Margin = new(0, 0, 12, 0);
+        state.HorizontalAlignment = HorizontalAlignment.Right;
+        state.TextAlignment = TextAlignment.Right;
+        SettingsFeedback.Live(state);
         AutomationProperties.SetAutomationId(state, "AiDirtyStatus"); footerRow.Children.Add(state);
         footer.Children.Add(footerRow);
         var footerBorder = new Border { BorderBrush = ActionUi.Line, BorderThickness = new(0, 1, 0, 0),
             Margin = new(0, 16, 0, 0), Child = footer };
         KeyboardNavigation.SetTabIndex(footerBorder, 1);
         KeyboardNavigation.SetTabNavigation(footerBorder, KeyboardNavigationMode.Local);
-        Grid.SetRow(footerBorder, 1);
+        Grid.SetRow(footerBorder, 2);
 
         var content = new StackPanel { Margin = new(0, 0, 8, 0) };
-        var introduction = ActionUi.Text(Text("AiSettingsPanel_Presentation_002"), 13, ActionUi.Muted);
-        introduction.Margin = new(0, 0, 0, 14); content.Children.Add(introduction);
         var fields = new StackPanel();
         fields.Children.Add(FieldHeader(Text("AiSettingsPanel_Presentation_003")));
         profiles = new ComboBox { ItemsSource = drafts.Select(p => UiNames.Provider(p, language)).ToArray(), MinHeight = 40 };
         AutomationProperties.SetAutomationId(profiles, "AiProvider"); AutomationProperties.SetName(profiles, Text("AiSettingsPanel_Presentation_004")); fields.Children.Add(profiles);
 
+        apiKeyFields = new StackPanel();
+        fields.Children.Add(apiKeyFields);
         keyLink = ProviderLink(Text("AiSettingsPanel_Presentation_005"), "AiKeyLink", false, launch);
-        fields.Children.Add(FieldHeader("API Key", keyLink, spaced: true));
+        apiKeyFields.Children.Add(FieldHeader("API Key", keyLink, spaced: true));
         key = new PasswordBox { MaxLength = 8192, Padding = new(12, 9, 12, 9), MinHeight = 40 };
         AutomationProperties.SetAutomationId(key, "AiApiKey"); AutomationProperties.SetName(key, Text("AiSettingsPanel_Presentation_006"));
         key.ToolTip = Text("AiSettingsPanel_Presentation_007");
         var keyEditor = new Grid(); keyEditor.Children.Add(key);
         keyPlaceholder = ActionUi.Text(Text("AiSettingsPanel_Presentation_008"), 13, ActionUi.Muted);
         keyPlaceholder.Margin = new(12, 0, 12, 0); keyPlaceholder.IsHitTestVisible = false;
-        keyEditor.Children.Add(keyPlaceholder); fields.Children.Add(keyEditor);
+        keyEditor.Children.Add(keyPlaceholder); apiKeyFields.Children.Add(keyEditor);
         var keyRow = new DockPanel { Margin = new(0, 6, 0, 0) };
         replaceKey = TextLink(Text("AiSettingsPanel_Presentation_009"), "AiReplaceKey", () =>
         {
@@ -65,8 +81,12 @@ internal sealed partial class AiSettingsPanel
         });
         DockPanel.SetDock(replaceKey, Dock.Right); keyRow.Children.Add(replaceKey);
         keyStatus = ActionUi.Text("", 13, ActionUi.Muted);
-        AutomationProperties.SetAutomationId(keyStatus, "AiKeyStatus"); keyRow.Children.Add(keyStatus); fields.Children.Add(keyRow);
-        keyHelp = ActionUi.Text("", 12, ActionUi.Muted); keyHelp.Margin = new(0, 6, 0, 0); fields.Children.Add(keyHelp);
+        AutomationProperties.SetAutomationId(keyStatus, "AiKeyStatus"); keyRow.Children.Add(keyStatus); apiKeyFields.Children.Add(keyRow);
+        keyHelp = ActionUi.Text("", 12, ActionUi.Muted); keyHelp.Margin = new(0, 6, 0, 0); apiKeyFields.Children.Add(keyHelp);
+        codexSetup = new StackPanel { Visibility = Visibility.Collapsed };
+        codexSetup.Children.Add(FieldHeader(Text("AiCodex_Account"), ProviderLink(Text("AiCodex_Install"), "AiCodexInstall", false, launch), spaced: true));
+        codexSetup.Children.Add(ActionUi.Text(Text("AiCodex_SetupHelp"), 12, ActionUi.Muted));
+        fields.Children.Add(codexSetup);
 
         modelsLink = ProviderLink(Text("AiSettingsPanel_Presentation_010"), "AiModelsLink", true, launch);
         fields.Children.Add(FieldHeader(Text("AiSettingsPanel_Presentation_011"), modelsLink, spaced: true));
@@ -81,7 +101,7 @@ internal sealed partial class AiSettingsPanel
             if (model.Template.FindName("PART_EditableTextBox", model) is TextBox editor) editor.MaxLength = 128;
         };
         AutomationProperties.SetAutomationId(model, "AiModel"); AutomationProperties.SetName(model, Text("AiSettingsPanel_Presentation_012")); fields.Children.Add(model);
-        var modelHelp = ActionUi.Text(Text("AiSettingsPanel_Presentation_013"), 12, ActionUi.Muted);
+        modelHelp = ActionUi.Text(Text("AiSettingsPanel_Presentation_013"), 12, ActionUi.Muted);
         modelHelp.Margin = new(0, 4, 0, 0); fields.Children.Add(modelHelp);
         customEndpointNotice = ActionUi.Text(Text("AiSettingsPanel_Presentation_014"), 12, ActionUi.Muted);
         customEndpointNotice.Margin = new(0, 8, 0, 0);
@@ -105,6 +125,7 @@ internal sealed partial class AiSettingsPanel
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         KeyboardNavigation.SetTabIndex(scroll, 0);
         KeyboardNavigation.SetTabNavigation(scroll, KeyboardNavigationMode.Local);
+        Grid.SetRow(scroll, 1);
         body.Children.Add(scroll);
         body.Children.Add(footerBorder);
         Content = body;
@@ -139,6 +160,7 @@ internal sealed partial class AiSettingsPanel
     {
         if (selected < 0) return;
         var profile = CurrentDraft();
+        if (profile.Protocol == AiProtocol.CodexCli) return;
         var removing = removeKey.IsChecked == true;
         var pending = key.Password.Length > 0;
         var stored = false;
