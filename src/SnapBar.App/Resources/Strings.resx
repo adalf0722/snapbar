@@ -2904,8 +2904,8 @@ Its enabled state will be preserved.</value>
   <data name="SelectionSettings_DelayValue" xml:space="preserve">
     <value>{0} ms</value>
   </data>
-  <data name="AiPanel_HideCommands" xml:space="preserve"><value>Hide commands</value></data>
-  <data name="AiPanel_ShowCommands" xml:space="preserve"><value>Show commands</value></data>
+  <data name="AiPanel_HideCommands" xml:space="preserve"><value>Hide left command pane</value></data>
+  <data name="AiPanel_ShowCommands" xml:space="preserve"><value>Show left command pane</value></data>
   <data name="AiPanel_ManageCommands" xml:space="preserve"><value>Manage</value></data>
   <data name="AiPanel_ServiceSettings" xml:space="preserve"><value>AI service settings</value></data>
   <data name="AiPanel_EmptyResult" xml:space="preserve"><value>Choose a command or enter an instruction to compare the result with the original.</value></data>

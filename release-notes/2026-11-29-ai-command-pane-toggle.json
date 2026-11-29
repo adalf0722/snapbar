@@ -1,0 +1,16 @@
+{
+  "title": "更容易收起和找回 AI 指令欄",
+  "summary": "AI 指令欄的收合按鈕移到欄位標題旁，閱讀原文與改寫結果時可騰出更多空間。",
+  "highlights": [
+    "收起後，原位附近會顯示「AI 指令」按鈕。重新打開時會回到指令輸入框，保留原本的草稿。"
+  ],
+  "usage": "開啟 AI 改寫面板，點左側「AI 指令」標題旁的圖示收起指令欄，再點左上角的「AI 指令」重新打開。",
+  "en": {
+    "title": "Find and collapse the AI command pane more easily",
+    "summary": "The collapse button sits next to the AI commands heading, so you can make more room to read the original text and the result.",
+    "highlights": [
+      "The AI commands button appears near the same spot when the pane is closed. Reopening the pane returns focus to your draft."
+    ],
+    "usage": "Open the AI Rewrite panel and click the icon next to the AI commands heading. Click AI commands in the upper left to reopen the pane."
+  }
+}

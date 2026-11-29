@@ -48,6 +48,8 @@ internal static class ActionUi
         ["pin"] = "M16,3 L21,8 17,10 16,15 13,16 8,11 9,8 14,7 Z M10,14 L4,20",
         ["delete"] = "M4,6 L20,6 M9,6 L9,3 15,3 15,6 M6,6 L7,21 17,21 18,6 M10,10 L10,17 M14,10 L14,17",
         ["edit"] = "M4,16 L16,4 20,8 8,20 3,21 Z M13,7 L17,11",
+        ["hide-left-pane"] = "M2,4 H22 V20 H2 Z M9,4 V20 M17,8 L13,12 17,16",
+        ["show-left-pane"] = "M2,4 H22 V20 H2 Z M9,4 V20 M13,8 L17,12 13,16",
         ["settings"] = "M3,7 L9,7 M15,7 L21,7 M3,17 L13,17 M19,17 L21,17 M15,7 A3,3 0 1 1 9,7 A3,3 0 1 1 15,7 M19,17 A3,3 0 1 1 13,17 A3,3 0 1 1 19,17"
     };
     public static FrameworkElement Icon(string name, Brush? color = null, double size = 18) => new Viewbox

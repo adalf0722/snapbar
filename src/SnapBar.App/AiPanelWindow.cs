@@ -24,7 +24,7 @@ internal sealed partial class AiPanelWindow : Window
     private readonly TextBox input = null!;
     private readonly FrameworkElement original;
     private readonly TextBlock basis, hint, count, status, version, execution, placeholder, providerLabel, modelLabel;
-    private readonly Button direct, stop, restart, resume, previous, next, copy, replace, model, toggleCommands;
+    private readonly Button direct, stop, restart, resume, previous, next, copy, replace, model, showCommands;
     private readonly Grid commandRows;
     private readonly StackPanel commandViews;
     private readonly List<Button> commandViewButtons = [];
@@ -44,7 +44,6 @@ internal sealed partial class AiPanelWindow : Window
     private bool? readerSideBySide;
     private bool? readerHasResult;
     private bool showingDifferences;
-    private bool commandsCollapsed;
     private readonly ProgressBar progress;
     private readonly Grid main;
     private readonly Expander filter;
@@ -95,10 +94,14 @@ internal sealed partial class AiPanelWindow : Window
         serviceContent.Children.Add(modelLabel);
         model.Content = serviceContent;
         AutomationProperties.SetAutomationId(model, "AiServiceSettings");
-        toggleCommands = QuietButton(language.Get("AiPanel_HideCommands"), ToggleCommands);
-        toggleCommands.HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetAutomationId(toggleCommands, "AiToggleCommands");
-        DockPanel.SetDock(model, Dock.Right); header.Children.Add(model); header.Children.Add(toggleCommands);
+        stop = ActionUi.Button(language.Get("AiPanelWindow_004"), Stop);
+        stop.Padding = new(5);
+        stop.MinHeight = 28;
+        stop.Margin = new(0, 0, 8, 0);
+        stop.HorizontalAlignment = HorizontalAlignment.Right;
+        DockPanel.SetDock(model, Dock.Right);
+        header.Children.Add(model);
+        header.Children.Add(stop);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         progress = new ProgressBar { Height = 2, IsIndeterminate = true, Visibility = Visibility.Hidden };
         DockPanel.SetDock(progress, Dock.Top); root.Children.Add(progress);
@@ -106,12 +109,22 @@ internal sealed partial class AiPanelWindow : Window
         var rail = new DockPanel();
         var railHeader = new StackPanel(); var heading = new DockPanel();
         var add = QuietButton(language.Get("AiPanelWindow_003"), () => EditPrompt(null), "plus"); add.Padding = new(6); add.MinHeight = 28;
-        stop = ActionUi.Button(language.Get("AiPanelWindow_004"), Stop); stop.Padding = new(5); stop.MinHeight = 28; stop.Margin = new(0);
-        DockPanel.SetDock(add, Dock.Right); heading.Children.Add(add); DockPanel.SetDock(stop, Dock.Right); heading.Children.Add(stop);
+        DockPanel.SetDock(add, Dock.Right); heading.Children.Add(add);
         var manageCommands = QuietButton(language.Get("AiPanel_ManageCommands"), () => RequestManagement(SettingsCategory.AiCommands));
         manageCommands.ToolTip = language.Get("AiPanelWindow_005"); AutomationProperties.SetName(manageCommands, language.Get("AiPanelWindow_006"));
         AutomationProperties.SetAutomationId(manageCommands, "ManageAiCommands"); DockPanel.SetDock(manageCommands, Dock.Right); heading.Children.Add(manageCommands);
-        heading.Children.Add(ActionUi.Heading(language.Get("AiPanelWindow_007"), 14)); railHeader.Children.Add(heading);
+        var commandTitle = language.Get("AiPanelWindow_007");
+        var hideCommandsLabel = language.Get("AiPanel_HideCommands");
+        var hideCommands = QuietButton("", HideCommands, "hide-left-pane");
+        hideCommands.MinWidth = 28;
+        hideCommands.BorderBrush = ActionUi.Line;
+        hideCommands.Margin = new(0, 0, 6, 0);
+        hideCommands.ToolTip = hideCommandsLabel;
+        AutomationProperties.SetName(hideCommands, hideCommandsLabel);
+        AutomationProperties.SetAutomationId(hideCommands, "AiToggleCommands");
+        DockPanel.SetDock(hideCommands, Dock.Left);
+        heading.Children.Add(hideCommands);
+        heading.Children.Add(ActionUi.Heading(commandTitle, 14)); railHeader.Children.Add(heading);
         var basisRow = new DockPanel { MinHeight = 28, Margin = new(0, 8, 0, 6) };
         var basisButtons = new StackPanel { Orientation = Orientation.Horizontal };
         restart = QuietButton(language.Get("AiPanel_UseOriginal"), () => { Session.FromOriginal(); Refresh(); input.Focus(); });
@@ -159,6 +172,18 @@ internal sealed partial class AiPanelWindow : Window
         commandArea = ActionUi.Card(rail, new(14)); AutomationProperties.SetAutomationId(commandArea, "AiCommandArea"); main.Children.Add(commandArea);
         var right = new DockPanel(); var readerArea = ActionUi.Card(right, new(16));
         AutomationProperties.SetAutomationId(readerArea, "AiReaderArea"); Grid.SetColumn(readerArea, 2); main.Children.Add(readerArea);
+        var showCommandsLabel = language.Get("AiPanel_ShowCommands");
+        showCommands = ActionUi.Button(commandTitle, ShowCommands, "show-left-pane");
+        showCommands.HorizontalAlignment = HorizontalAlignment.Left;
+        showCommands.MinHeight = 28;
+        showCommands.Padding = new(6, 4, 6, 4);
+        showCommands.Margin = new(0, 0, 0, 8);
+        showCommands.ToolTip = showCommandsLabel;
+        showCommands.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetName(showCommands, $"{commandTitle} — {showCommandsLabel}");
+        AutomationProperties.SetAutomationId(showCommands, "AiShowCommands");
+        DockPanel.SetDock(showCommands, Dock.Top);
+        right.Children.Add(showCommands);
         var footer = new DockPanel { Margin = new(0, 16, 0, 0) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(12, 0, 0, 0) };
         copy = ActionUi.Button(language.Get("AiPanelWindow_019"), Copy); replace = ActionUi.Button(language.Get(selection == null ? "Ocr_Apply" : "AiPanelWindow_020"), () => _ = ApplyAsync(), primary: true);
@@ -239,17 +264,22 @@ internal sealed partial class AiPanelWindow : Window
         if (preferences.Warning != null) hint.Text = language.Get("AiPanelWindow_030");
     }
 
-    private void ToggleCommands()
+    private void HideCommands()
     {
-        commandsCollapsed = !commandsCollapsed;
-        // Move focus out of the rail before hiding it.
-        toggleCommands.Focus();
-        commandArea.Visibility = commandsCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        main.ColumnDefinitions[0].Width = new(commandsCollapsed ? 0 : 264);
-        main.ColumnDefinitions[1].Width = new(commandsCollapsed ? 0 : 18);
-        var label = language.Get(commandsCollapsed ? "AiPanel_ShowCommands" : "AiPanel_HideCommands");
-        toggleCommands.Content = label; AutomationProperties.SetName(toggleCommands, label);
-        if (!commandsCollapsed) input.Focus();
+        showCommands.Visibility = Visibility.Visible;
+        showCommands.Focus();
+        commandArea.Visibility = Visibility.Collapsed;
+        main.ColumnDefinitions[0].Width = new(0);
+        main.ColumnDefinitions[1].Width = new(0);
+    }
+
+    private void ShowCommands()
+    {
+        main.ColumnDefinitions[0].Width = new(264);
+        main.ColumnDefinitions[1].Width = new(18);
+        commandArea.Visibility = Visibility.Visible;
+        input.Focus();
+        showCommands.Visibility = Visibility.Collapsed;
     }
 
     private void LayoutComparison()
@@ -464,7 +494,7 @@ internal sealed partial class AiPanelWindow : Window
                     hint.Text = language.Get("AiPanelWindow_061");
             }
             Refresh();
-            if (!commandsCollapsed && interaction == interactionRevision && Session.Draft.Length == 0 && HasForeground) input.Focus();
+            if (commandArea.IsVisible && interaction == interactionRevision && Session.Draft.Length == 0 && HasForeground) input.Focus();
         }
         catch (OperationCanceledException) { if (!closed && ReferenceEquals(request, cancellation)) hint.Text = language.Get("AiPanelWindow_062"); }
         catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or HttpRequestException or ObjectDisposedException)

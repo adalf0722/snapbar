@@ -144,13 +144,23 @@ internal static class AiPanelTest
                     "AI wide reader places original and result side by side"); Snapshot(panel, "comparison-wide.png");
                 panel.Width = 800; panel.Height = 650;
                 panel.UpdateLayout();
-                var readerWidth = Pane("AiReaderArea").ActualWidth;
-                Button(panel, "AiToggleCommands").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
-                Check(!Pane("AiCommandArea").IsVisible && Pane("AiReaderArea").ActualWidth > readerWidth + 260
+                var readerArea = Pane("AiReaderArea");
+                var commandArea = Pane("AiCommandArea");
+                var hideCommands = Button(panel, "AiToggleCommands");
+                var showCommands = Button(panel, "AiShowCommands");
+                var readerWidth = readerArea.ActualWidth;
+                var hidePosition = hideCommands.TranslatePoint(new Point(), panel);
+                Check(commandArea.IsAncestorOf(hideCommands) && hideCommands.IsVisible && !showCommands.IsVisible,
+                    "AI collapse control belongs to the visible command pane");
+                hideCommands.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
+                Check(!commandArea.IsVisible && readerArea.ActualWidth > readerWidth + 260
                     && originalPane.IsVisible && resultPane.IsVisible && panel.CommandInput.Text == "new draft" && panel.Session.Current?.Text == "third result",
                     "AI hiding commands expands comparison while preserving draft and history"); Snapshot(panel, "comparison-collapsed.png");
-                Button(panel, "AiToggleCommands").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
-                Check(Pane("AiCommandArea").IsVisible && panel.CommandInput.IsKeyboardFocused && panel.CommandInput.Text == "new draft",
+                Check(showCommands.IsVisible && showCommands.IsKeyboardFocused
+                    && (showCommands.TranslatePoint(new Point(), panel) - hidePosition).Length < 6,
+                    "AI collapsed command entry keeps its position and receives keyboard focus");
+                showCommands.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
+                Check(commandArea.IsVisible && !showCommands.IsVisible && panel.CommandInput.IsKeyboardFocused && panel.CommandInput.Text == "new draft",
                     "AI showing commands restores input focus and draft");
                 var longInstruction = string.Join("\n", Enumerable.Repeat("保留原意並改善語氣，不添加未提供的資訊。", 250));
                 client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "third result"));

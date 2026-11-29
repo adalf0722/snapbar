@@ -2904,8 +2904,8 @@
   <data name="SelectionSettings_DelayValue" xml:space="preserve">
     <value>{0} 毫秒</value>
   </data>
-  <data name="AiPanel_HideCommands" xml:space="preserve"><value>收合指令區</value></data>
-  <data name="AiPanel_ShowCommands" xml:space="preserve"><value>展開指令區</value></data>
+  <data name="AiPanel_HideCommands" xml:space="preserve"><value>隱藏左側指令欄</value></data>
+  <data name="AiPanel_ShowCommands" xml:space="preserve"><value>顯示左側指令欄</value></data>
   <data name="AiPanel_ManageCommands" xml:space="preserve"><value>管理指令</value></data>
   <data name="AiPanel_ServiceSettings" xml:space="preserve"><value>AI 服務設定</value></data>
   <data name="AiPanel_EmptyResult" xml:space="preserve"><value>選擇指令或輸入要求，完成後可在這裡對照原文與結果。</value></data>
