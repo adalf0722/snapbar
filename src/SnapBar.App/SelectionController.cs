@@ -104,12 +104,15 @@ public sealed partial class SelectionController : IDisposable
         // click/key cannot leave an old selection valid during an async action continuation.
         monitor.Input += OnInput;
         popup.ActionRequested += action => _ = ExecuteAsync(action);
+        popup.AiCommandRequested += id => _ = OpenAiAsync(promptId: id);
         popup.CustomActionRequested += id => _ = ExecuteCustomAsync(id);
         popup.SettingsChanged += value => { actions = value; ActionsChanged?.Invoke(actions); };
         popup.ManageRequested += () => { Invalidate(); ManageActionsRequested?.Invoke(); };
         popup.SessionAbandoned += Invalidate;
         monitor.KeyFilter = key => popup.IsVisible && selection != null && !popup.HasSearchForeground
             && Native.GetIdentity(Native.GetForegroundWindow()) == selection.Target && popup.HandleMenuKey(key);
+        monitor.VerticalWheelFilter = (x, y, delta) => selection != null
+            && Native.GetIdentity(Native.GetForegroundWindow()) == selection.Target && popup.TryScrollAiCommands(x, y, delta);
         foregroundTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) =>
         {
             var waitingTarget = pendingAppearanceTarget ?? autoCopyTarget;

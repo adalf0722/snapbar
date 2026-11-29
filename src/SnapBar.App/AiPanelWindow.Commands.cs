@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using SnapBar.Core;
@@ -15,13 +16,11 @@ internal sealed partial class AiPanelWindow
 
     private void RenderCommands()
     {
-        if (closed) return;
-        var focusedId = commandRows.IsKeyboardFocusWithin && Keyboard.FocusedElement is DependencyObject focused
-            ? FindPromptId(focused) : null;
-        direct.Visibility = string.IsNullOrWhiteSpace(input.Text) ? Visibility.Collapsed : Visibility.Visible;
-        direct.IsEnabled = !Session.Busy; placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        placeholder.Text = language.Get("AiPanel_InstructionPlaceholder");
-        direct.ToolTip = input.Text;
+        if (closed || commandArea.Visibility != Visibility.Visible) return;
+        var focused = commandRows.IsKeyboardFocusWithin ? Keyboard.FocusedElement as DependencyObject : null;
+        var focusedId = focused == null ? null : FindPromptId(focused);
+        ToggleButton? pinToRefocus = null;
+        searchPlaceholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         commandRows.Children.Clear(); commandRows.RowDefinitions.Clear(); commandButtons.Clear();
         var settings = preferences.Settings; var chosen = categoryValues.ElementAtOrDefault(category.SelectedIndex) ?? "";
         deletionNotice.Visibility = preferences.LastDeletion == null ? Visibility.Collapsed : Visibility.Visible;
@@ -32,8 +31,8 @@ internal sealed partial class AiPanelWindow
             viewButton.Background = (string)viewButton.Tag == commandView ? ActionUi.Pale : Brushes.Transparent;
             AutomationProperties.SetItemStatus(viewButton, (string)viewButton.Tag == commandView ? language.Get("AiPanel_SelectedView") : "");
         }
-        var searching = input.Text.Trim().Length > 0;
-        var items = UiNames.SearchPrompts(settings, input.Text, chosen, recentFirst: true, language: language)
+        var searching = !string.IsNullOrWhiteSpace(search.Text);
+        var items = UiNames.SearchPrompts(settings, search.Text, chosen, recentFirst: true, language: language)
             .Where(p => searching || commandView == "All" || (commandView == "Pinned" ? settings.PinnedIds : settings.RecentIds).Contains(p.Id)).ToList();
         for (var index = 0; index < items.Count; index++)
         {
@@ -79,8 +78,21 @@ internal sealed partial class AiPanelWindow
                 tool.VerticalAlignment = VerticalAlignment.Center; tool.HorizontalAlignment = alignment; return tool;
             }
             var pinned = settings.PinnedIds.Contains(prompt.Id);
-            var pin = Tool("pin", () => TogglePin(prompt), HorizontalAlignment.Left);
-            pin.Tag = pinned ? "Pinned" : null; pin.ToolTip = pinned ? language.Get("AiPanelWindow_Commands_006") : language.Get("AiPanelWindow_Commands_007");
+            var pin = new ToggleButton
+            {
+                Style = (Style)FindResource("AiPanelPin"),
+                Content = ActionUi.Icon("pin", pinned ? ActionUi.Accent : ActionUi.Muted, 16),
+                IsChecked = pinned,
+                ToolTip = language.Get(pinned ? "AiPanelWindow_Commands_006" : "AiPanelWindow_Commands_007")
+            };
+            RoutedEventHandler changePin = (_, _) =>
+            {
+                if (pin.IsChecked != preferences.Settings.PinnedIds.Contains(prompt.Id)) TogglePin(prompt, pin);
+            };
+            pin.Checked += changePin;
+            pin.Unchecked += changePin;
+            pin.GotKeyboardFocus += (_, _) => pin.BringIntoView();
+            if (focused is ToggleButton && prompt.Id == focusedId) pinToRefocus = pin;
             AutomationProperties.SetAutomationId(pin, "AiPin_" + prompt.Id); AutomationProperties.SetName(pin, UiText.Join(pin.ToolTip + " ", UiNames.Prompt(prompt, language)));
             Grid.SetColumn(pin, 1); surface.Children.Add(pin);
             var options = Tool("more", () => { }, HorizontalAlignment.Right); options.ToolTip = language.Get("AiPanelWindow_Commands_008");
@@ -93,15 +105,17 @@ internal sealed partial class AiPanelWindow
         }
         if (items.Count == 0)
         {
-            var empty = ActionUi.Text(input.Text.Length > 0 ? language.Get("AiPanelWindow_Commands_012") : language.Get("AiPanelWindow_Commands_013"), 12, ActionUi.Muted);
+            var empty = ActionUi.Text(searching ? language.Get("AiPanelWindow_Commands_012") : language.Get("AiPanelWindow_Commands_013"), 12, ActionUi.Muted);
             Grid.SetColumnSpan(empty, 3); commandRows.Children.Add(empty);
         }
-        count.Text = UiText.Join((input.Text.Trim().Length > 0 ? language.Get("AiPanelWindow_Commands_014") : ""), language.Get("AiPanelWindow_Commands_015",(items.Count),(settings.Prompts.Length)));
+        count.Text = UiText.Join((searching ? language.Get("AiPanelWindow_Commands_014") : ""), language.Get("AiPanelWindow_Commands_015",(items.Count),(settings.Prompts.Length)));
         count.Visibility = searching || chosen.Length > 0 || settings.Prompts.Length > 12 || commandView != "All" ? Visibility.Visible : Visibility.Collapsed;
         if (focusedId != null && !Session.Busy)
         {
             var restore = commandButtons.FirstOrDefault(b => (string)b.Tag == focusedId);
-            if (restore != null) restore.Focus(); else input.Focus();
+            if (pinToRefocus != null) pinToRefocus.Focus();
+            else if (restore != null) restore.Focus();
+            else search.Focus();
         }
     }
 
@@ -119,7 +133,7 @@ internal sealed partial class AiPanelWindow
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             e.Handled = true;
-            if (e.Key == Key.Up && index == 0) { input.Focus(); return; }
+            if (e.Key == Key.Up && index == 0) { search.Focus(); return; }
             var target = e.Key switch
             {
                 Key.Up => index - 1,

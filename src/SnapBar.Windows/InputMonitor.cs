@@ -19,6 +19,7 @@ public sealed class InputMonitor : IDisposable
     public event Action<InputEvent>? Input;
     public event Action<HotkeySettings>? HotkeyRecorded;
     public Func<uint, bool>? KeyFilter { get; set; }
+    public Func<int, int, int, bool>? VerticalWheelFilter { get; set; }
     private readonly HashSet<uint> filteredKeys = [];
     private readonly HashSet<uint> heldModifiers = [];
     private readonly GlobalHotkey hotkey, searchHotkey, copyHotkey, ocrHotkey, lookupHotkey, aiHotkey, customHotkey;
@@ -121,7 +122,11 @@ public sealed class InputMonitor : IDisposable
                             Modifiers: ReadModifiers()));
                         break;
                     case 0x204: case 0x207: Input?.Invoke(new("click", data.Point.X, data.Point.Y)); break;
-                    case 0x20A: case 0x20E: Input?.Invoke(new("scroll", data.Point.X, data.Point.Y)); break;
+                    case 0x20A:
+                        if (VerticalWheelFilter?.Invoke(data.Point.X, data.Point.Y, unchecked((short)(data.MouseData >> 16))) == true)
+                            return 1;
+                        Input?.Invoke(new("scroll", data.Point.X, data.Point.Y)); break;
+                    case 0x20E: Input?.Invoke(new("scroll", data.Point.X, data.Point.Y)); break;
                 }
             }
         }

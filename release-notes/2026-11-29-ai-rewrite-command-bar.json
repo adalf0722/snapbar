@@ -1,0 +1,21 @@
+{
+  "title": "選字後就能執行釘選的 AI 改寫指令",
+  "summary": "從選字動作列直接選擇釘選指令，改寫面板會顯示結果與原文對照。",
+  "highlights": [
+    "滑鼠停在選字動作列的「AI 改寫」，即可捲動瀏覽所有釘選指令。取消釘選後，圖釘會立即失去藍底與藍框。",
+    "結果出現後，可在閱讀區上方複製結果或在來源允許時替換原文。",
+    "直接在原文上方輸入自訂改寫要求，按 Enter 即可執行。"
+  ],
+  "usage": "設定 AI 服務，並把「AI 改寫」放到選字動作列。選字後可點 AI 改寫開面板，或展開釘選指令。可在面板的「更多動作 → 指令庫」調整釘選。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "Run pinned AI rewrite commands after selecting text",
+    "summary": "Pick a pinned command from the selection toolbar, then compare the result with the original in the AI rewrite panel.",
+    "highlights": [
+      "Hover over AI rewrite to scroll through all pinned commands. Unpinning immediately removes the blue fill and outline from the pin.",
+      "Copy the result above the reading area, or replace the original when the source allows it.",
+      "Type your custom rewrite instruction just above the original text and press Enter to run it."
+    ],
+    "usage": "Set up an AI service and add AI rewrite to the selection toolbar. Select text, then click AI rewrite or open its pinned commands. Manage pins in More actions → Command library."
+  }
+}

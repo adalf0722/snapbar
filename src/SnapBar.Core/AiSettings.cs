@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SnapBar.Core;
 
@@ -8,6 +9,7 @@ public sealed record AiProviderProfile(string Id, string Name, AiProtocol Protoc
 public sealed record AiPrompt(string Id, string Name, string Instruction, string Category, string Keywords = "", string Icon = "spark");
 public sealed record AiSettings
 {
+
     public int SchemaVersion { get; init; } = 1;
     public int PromptCatalogVersion { get; init; }
     public string SelectedProfileId { get; init; } = "openai";
@@ -21,6 +23,8 @@ public sealed record AiSettings
      AiPromptCatalog.BilingualTranslation,
      AiPromptCatalog.ChineseScriptConversion];
     public string[] PinnedIds { get; init; } = ["improve", "shorten", "translate-en"];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? QuickPromptIds { get; init; }
     public string[] RecentIds { get; init; } = [];
     public double ReaderHorizontalRatio { get; init; } = 0.5;
     public double ReaderVerticalRatio { get; init; } = 0.4;
@@ -76,8 +80,11 @@ public static class AiPolicy
                 || !Text(prompt.Instruction, 1, 8192) || !Text(prompt.Category, 0, 32) || !Text(prompt.Keywords, 0, 256)
                 || !Text(prompt.Icon, 1, 64)) throw new ProductValidationException("ai-prompt-invalid");
         string[] Filter(string[]? ids, int maximum) => (ids ?? []).Where(id => id != null && promptIds.Contains(id)).Distinct(StringComparer.Ordinal).Take(maximum).ToArray();
+        // Preserve the old toolbar order first, then keep any additional library pins.
+        string[] pins = [.. (settings.QuickPromptIds ?? []).Take(3), .. settings.PinnedIds ?? []];
         double Ratio(double value, double fallback) => double.IsFinite(value) ? Math.Clamp(value, 0.2, 0.8) : fallback;
-        return settings with { Profiles = [.. settings.Profiles], Prompts = [.. settings.Prompts], PinnedIds = Filter(settings.PinnedIds, 128), RecentIds = Filter(settings.RecentIds, 10),
+        return settings with { Profiles = [.. settings.Profiles], Prompts = [.. settings.Prompts], PinnedIds = Filter(pins, 128), RecentIds = Filter(settings.RecentIds, 10),
+            QuickPromptIds = null,
             ReaderHorizontalRatio = Ratio(settings.ReaderHorizontalRatio, 0.5), ReaderVerticalRatio = Ratio(settings.ReaderVerticalRatio, 0.4) };
     }
 

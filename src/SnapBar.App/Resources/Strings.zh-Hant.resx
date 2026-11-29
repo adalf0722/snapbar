@@ -2776,10 +2776,10 @@
     <value>已將「{0}」移至{1}。</value>
   </data>
   <data name="SettingsFeedback_Pinned" xml:space="preserve">
-    <value>已將「{0}」固定至 AI 面板。</value>
+    <value>已釘選「{0}」。</value>
   </data>
   <data name="SettingsFeedback_Unpinned" xml:space="preserve">
-    <value>已取消固定「{0}」。</value>
+    <value>已取消釘選「{0}」。</value>
   </data>
   <data name="SettingsFeedback_Connect" xml:space="preserve">
     <value>連接 AI 服務，即可使用這 {0} 個命令。</value>
@@ -3093,4 +3093,14 @@
   <data name="AiSettings_ServiceSwitchPreview" xml:space="preserve"><value>切換後使用 {0}。</value></data>
   <data name="AiSettings_IncompleteService" xml:space="preserve"><value>完成服務設定後即可切換。</value></data>
   <data name="AiSettings_IncompleteServiceDraft" xml:space="preserve"><value>可先儲存目前設定，完成服務設定後再切換。</value></data>
+  <data name="AiPanel_PolishText" xml:space="preserve"><value>潤飾文字</value></data>
+  <data name="AiPanel_More" xml:space="preserve"><value>更多動作</value></data>
+  <data name="AiPanel_CommandLibrary" xml:space="preserve"><value>指令庫</value></data>
+  <data name="AiPanel_SearchCommands" xml:space="preserve"><value>搜尋指令</value></data>
+  <data name="AiPanel_CustomRewriteTitle" xml:space="preserve"><value>自訂改寫</value></data>
+  <data name="AiPanel_CustomRewriteKeys" xml:space="preserve"><value>Enter 執行 · Shift+Enter 換行</value></data>
+  <data name="AiPanel_RunRewrite" xml:space="preserve"><value>執行改寫</value></data>
+  <data name="AiPanel_OriginalOptions" xml:space="preserve"><value>原文選項</value></data>
+  <data name="AiPanel_CopyResultKeys" xml:space="preserve"><value>複製結果（Alt+R）</value></data>
+  <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>輸入自訂改寫要求…</value></data>
 </root>

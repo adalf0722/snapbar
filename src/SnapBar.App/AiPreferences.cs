@@ -59,7 +59,7 @@ internal sealed class AiPreferences
     public bool TogglePin(string id, out string? error)
     {
         var pins = Settings.PinnedIds.Contains(id) ? Settings.PinnedIds.Where(p => p != id).ToArray()
-            : Settings.PinnedIds.Append(id).ToArray();
+            : [id, .. Settings.PinnedIds];
         return TrySave(Settings with { PinnedIds = pins }, out error);
     }
 

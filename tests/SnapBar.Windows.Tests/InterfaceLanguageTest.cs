@@ -217,8 +217,8 @@ internal static class InterfaceLanguageTest
                     Profiles = fixturePreferences.Settings.Profiles.Select(profile => profile.Id == compatible.Id ? compatible : profile).ToArray() }, out _);
                 var client = new DelayedClient();
                 aiPanel = new AiPanelWindow(snapshot, fixturePreferences, client: client); aiPanel.Show();
-                Check("English AI panel translates default commands categories and provider", !Children<TextBlock>(aiPanel).Where(text => text.IsVisible).Any(text => HasChinese(text.Text)));
-                Find<Button>(aiPanel, "AiPrompt_grammar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check("English AI panel translates the default quick commands", !Children<TextBlock>(aiPanel).Where(text => text.IsVisible).Any(text => HasChinese(text.Text)));
+                _ = aiPanel.SubmitAsync("Polish text", "improve");
                 Check("AI fixture started a pending request without network access", aiPanel.Session.Busy && client.Calls == 1);
                 var storedSampleName = UiNames.KeepOriginalName(UiText.Get("Action_copy"), "", null);
                 var customName = new CustomActionDefinition("custom-" + Guid.NewGuid().ToString("N"), storedSampleName, CustomActionKind.PowerShell, "spark", "fixture");
@@ -242,7 +242,7 @@ internal static class InterfaceLanguageTest
                 for (int attempt = 0; aiPanel.Session.Busy && attempt < 50; attempt++) await Task.Delay(10);
                 Check("AI asynchronous callbacks retain opening language and result text", !aiPanel.Session.Busy && aiPanel.Title == "SnapBar · AI rewrite"
                     && aiPanel.Session.Current?.Text == "Generated 原文 content remains unchanged."
-                    && Find<TextBlock>(aiPanel, "AiExecutionLabel").Text.Contains("Correct grammar", StringComparison.Ordinal));
+                    && Find<TextBlock>(aiPanel, "AiExecutionLabel").Text.Contains("Polish text", StringComparison.Ordinal));
                 aiPanel.UpdateLayout(); UiAppearanceTest.Snapshot(aiPanel, "language-ai-result-en.png");
                 aiPanel.Close(); aiPanel = null;
                 Check("existing editor callbacks keep their opening language after global switch", scope.Run(() => ScriptDiagnostic.Create(gmail, new("script-timeout"))).Summary.Contains("逾時", StringComparison.Ordinal));

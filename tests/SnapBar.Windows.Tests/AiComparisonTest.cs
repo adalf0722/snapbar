@@ -38,17 +38,18 @@ internal static class AiComparisonTest
             Border Pane(string id) => Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == id);
             void Click(string id) { Button(id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); panel.UpdateLayout(); }
             var sourcePane = Pane("AiOriginalPane"); var resultPane = Pane("AiResultPane");
-            var initialHeight = sourcePane.ActualHeight;
-            var commands = Children<Button>(panel).Where(b => AutomationProperties.GetAutomationId(b).StartsWith("AiPrompt_", StringComparison.Ordinal)).ToArray();
-            var commandScroll = Children<ScrollViewer>(panel).Single(s => AutomationProperties.GetAutomationId(s) == "AiCommandList");
-            check(commands.Length == 7 && commandScroll.ScrollableHeight < 1 && commands.All(b => b.ActualHeight <= 44),
-                "AI standard compact list shows every default command without scrolling");
+            var initialWidth = sourcePane.ActualWidth;
+            var splitter = Children<GridSplitter>(panel).Single();
+            check(!resultPane.IsVisible && !splitter.IsVisible, "AI first view dedicates the reader to the original text");
             snapshot(panel, "reading-ready.png");
             await panel.SubmitAsync("Improve writing", "improve"); panel.UpdateLayout();
-            check(sourcePane.ActualHeight < initialHeight && resultPane.ActualHeight > sourcePane.ActualHeight,
-                "AI first result changes from source-focused layout to comparison proportions");
+            check(resultPane.IsVisible && splitter.IsVisible && sourcePane.ActualWidth < initialWidth,
+                "AI first result opens the comparison and its divider");
+            snapshot(panel, "reading-first-result.png");
+            AiPanelTest.SelectMenuItem(panel, "AiShowCommands");
             check(AutomationProperties.GetItemStatus(Button("AiPrompt_improve")).Length > 0
                 && AutomationProperties.GetItemStatus(Button("AiPrompt_summary")).Length == 0, "AI result identifies its command independently of pins");
+            Click("AiToggleCommands");
             panel.Width = 1100; panel.UpdateLayout();
             var sourceViewer = Children<FlowDocumentScrollViewer>(sourcePane).Single();
             var resultViewer = Children<FlowDocumentScrollViewer>(resultPane).Single();
@@ -68,12 +69,12 @@ internal static class AiComparisonTest
             check(await AiClipboardTest.CopyExactAsync(panel, "AiCopyOriginal", source), "AI difference mode copies the exact original");
             snapshot(panel, "reading-differences.png");
             Click("AiToggleDifferences");
-            var splitter = Children<GridSplitter>(panel).Single(); var grid = (Grid)splitter.Parent;
+            var grid = (Grid)splitter.Parent;
             grid.ColumnDefinitions[0].Width = new(0.6, GridUnitType.Star); grid.ColumnDefinitions[2].Width = new(0.4, GridUnitType.Star); panel.UpdateLayout();
             splitter.RaiseEvent(new DragCompletedEventArgs(10, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
             check(Math.Abs(new AiPreferences(path).Settings.ReaderHorizontalRatio - 0.6) < 0.01,
                 "AI horizontal divider changes persist to isolated preferences");
-            panel.Width = 800; panel.UpdateLayout();
+            panel.Width = 680; panel.UpdateLayout();
             grid.RowDefinitions[0].Height = new(0.45, GridUnitType.Star); grid.RowDefinitions[2].Height = new(0.55, GridUnitType.Star); panel.UpdateLayout();
             splitter.RaiseEvent(new DragCompletedEventArgs(0, 10, false) { RoutedEvent = Thumb.DragCompletedEvent });
             var reloaded = new AiPreferences(path).Settings;

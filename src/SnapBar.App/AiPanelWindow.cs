@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -21,10 +22,13 @@ internal sealed partial class AiPanelWindow : Window
     private readonly Func<string, Task<bool>>? apply;
     private readonly SelectionSnapshot? selection;
     private readonly Func<bool>? localCanApply;
-    private readonly TextBox input = null!;
+    private readonly TextBox input, search;
     private readonly FrameworkElement original;
-    private readonly TextBlock basis, hint, count, status, version, execution, placeholder, providerLabel, modelLabel;
-    private readonly Button direct, stop, restart, resume, previous, next, copy, replace, model, showCommands;
+    private readonly TextBlock basis, hint, count, status, version, execution, searchPlaceholder, rewritePlaceholder, pinFeedback;
+    private readonly Button direct, stop, restart, resume, previous, next, copy, replace, more;
+    private readonly MenuItem serviceSettings;
+    private readonly DockPanel outputActions, basisRow;
+    private readonly List<ContextMenu> panelMenus = [];
     private readonly Grid commandRows;
     private readonly StackPanel commandViews;
     private readonly List<Button> commandViewButtons = [];
@@ -35,7 +39,7 @@ internal sealed partial class AiPanelWindow : Window
     private readonly Border resultCard;
     private readonly Border commandArea, originalCard;
     private readonly Grid comparison;
-    private readonly TextBlock resultHeading, emptyResult;
+    private readonly TextBlock resultHeading;
     private readonly DockPanel resultMetadata;
     private readonly ContentControl originalContent;
     private readonly Button difference;
@@ -71,41 +75,22 @@ internal sealed partial class AiPanelWindow : Window
         this.selection = selection; this.localCanApply = localCanApply; this.preferences = preferences; this.apply = apply; ownsClient = client == null;
         this.client = client ?? new AiTextClient(); lastProfile = preferences.SelectedProfile; Session = new(text);
         ActionUi.Setup(this, language.Get("AiPanelWindow_000"), 800, 650); MinWidth = 680; MinHeight = 500; Topmost = true;
-        var root = new DockPanel { Margin = new(20, 8, 20, 16) }; var header = new DockPanel { Margin = new(0, 0, 0, 8) };
-        model = QuietButton("", ShowSettings); model.HorizontalAlignment = HorizontalAlignment.Right;
-        model.MaxWidth = 320; model.Padding = new(8); model.MinHeight = 28;
-        providerLabel = ActionUi.Heading("", 13);
-        providerLabel.MaxWidth = 152;
-        providerLabel.TextWrapping = TextWrapping.NoWrap;
-        providerLabel.TextTrimming = TextTrimming.CharacterEllipsis;
-        AutomationProperties.SetAutomationId(providerLabel, "AiActiveProvider");
-        modelLabel = ActionUi.Text("", 13, ActionUi.Muted);
-        modelLabel.TextWrapping = TextWrapping.NoWrap;
-        modelLabel.TextTrimming = TextTrimming.CharacterEllipsis;
-        AutomationProperties.SetAutomationId(modelLabel, "AiActiveModel");
-        var serviceContent = new DockPanel();
-        var settingsIcon = ActionUi.Icon("settings", ActionUi.Muted, 16);
-        settingsIcon.VerticalAlignment = VerticalAlignment.Center;
-        settingsIcon.Margin = new(8, 0, 0, 0);
-        DockPanel.SetDock(settingsIcon, Dock.Right);
-        serviceContent.Children.Add(settingsIcon);
-        serviceContent.Children.Add(providerLabel);
-        serviceContent.Children.Add(ActionUi.Text(" · ", 13, ActionUi.Muted));
-        serviceContent.Children.Add(modelLabel);
-        model.Content = serviceContent;
-        AutomationProperties.SetAutomationId(model, "AiServiceSettings");
+        var root = new DockPanel { Margin = new(20, 12, 20, 16) };
+        var header = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        more = ToolbarButton(() => { }, "more");
+        more.MinWidth = 40;
+        AutomationProperties.SetAutomationId(more, "AiPanelMore");
+        var libraryEntry = MenuCommand("AiPanel_CommandLibrary", "AiShowCommands", ShowCommands);
+        serviceSettings = MenuCommand("AiPanel_ServiceSettings", "AiServiceSettings", ShowSettings);
+        AttachMenu(more, "AiPanel_More", libraryEntry, serviceSettings);
         stop = ActionUi.Button(language.Get("AiPanelWindow_004"), Stop);
-        stop.Padding = new(5);
-        stop.MinHeight = 28;
-        stop.Margin = new(0, 0, 8, 0);
-        stop.HorizontalAlignment = HorizontalAlignment.Right;
-        DockPanel.SetDock(model, Dock.Right);
-        header.Children.Add(model);
+        stop.MinHeight = 36;
         header.Children.Add(stop);
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        more.MinHeight = 36;
+        header.Children.Add(more);
         progress = new ProgressBar { Height = 2, IsIndeterminate = true, Visibility = Visibility.Hidden };
         DockPanel.SetDock(progress, Dock.Top); root.Children.Add(progress);
-        main = new Grid(); main.ColumnDefinitions.Add(new() { Width = new(264) }); main.ColumnDefinitions.Add(new() { Width = new(18) }); main.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        main = new Grid(); main.ColumnDefinitions.Add(new() { Width = new(0) }); main.ColumnDefinitions.Add(new() { Width = new(0) }); main.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var rail = new DockPanel();
         var railHeader = new StackPanel(); var heading = new DockPanel();
         var add = QuietButton(language.Get("AiPanelWindow_003"), () => EditPrompt(null), "plus"); add.Padding = new(6); add.MinHeight = 28;
@@ -113,7 +98,7 @@ internal sealed partial class AiPanelWindow : Window
         var manageCommands = QuietButton(language.Get("AiPanel_ManageCommands"), () => RequestManagement(SettingsCategory.AiCommands));
         manageCommands.ToolTip = language.Get("AiPanelWindow_005"); AutomationProperties.SetName(manageCommands, language.Get("AiPanelWindow_006"));
         AutomationProperties.SetAutomationId(manageCommands, "ManageAiCommands"); DockPanel.SetDock(manageCommands, Dock.Right); heading.Children.Add(manageCommands);
-        var commandTitle = language.Get("AiPanelWindow_007");
+        var commandTitle = language.Get("AiPanel_CommandLibrary");
         var hideCommandsLabel = language.Get("AiPanel_HideCommands");
         var hideCommands = QuietButton("", HideCommands, "hide-left-pane");
         hideCommands.MinWidth = 28;
@@ -125,27 +110,42 @@ internal sealed partial class AiPanelWindow : Window
         DockPanel.SetDock(hideCommands, Dock.Left);
         heading.Children.Add(hideCommands);
         heading.Children.Add(ActionUi.Heading(commandTitle, 14)); railHeader.Children.Add(heading);
-        var basisRow = new DockPanel { MinHeight = 28, Margin = new(0, 8, 0, 6) };
+        basisRow = new DockPanel { MinHeight = 28, Margin = new(0, 0, 0, 8) };
         var basisButtons = new StackPanel { Orientation = Orientation.Horizontal };
-        restart = QuietButton(language.Get("AiPanel_UseOriginal"), () => { Session.FromOriginal(); Refresh(); input.Focus(); });
-        resume = QuietButton(language.Get("AiPanelWindow_009"), () => { Session.ContinueCurrent(); Refresh(); input.Focus(); });
+        restart = QuietButton(language.Get("AiPanel_UseOriginal"), () => { Session.FromOriginal(); Refresh(); resume.Focus(); });
+        resume = QuietButton(language.Get("AiPanelWindow_009"), () => { Session.ContinueCurrent(); Refresh(); restart.Focus(); });
         basisButtons.Children.Add(resume); basisButtons.Children.Add(restart); DockPanel.SetDock(basisButtons, Dock.Right); basisRow.Children.Add(basisButtons);
         basis = ActionUi.Text(language.Get("AiPanelWindow_010"), 12, ActionUi.Muted);
         basis.TextWrapping = TextWrapping.NoWrap; basis.TextTrimming = TextTrimming.CharacterEllipsis;
-        basisRow.Children.Add(basis); railHeader.Children.Add(basisRow);
-        input = ActionUi.Input("", 8192); input.MinHeight = 60; input.MaxHeight = 120; input.MinLines = 2; input.MaxLines = 5;
+        basisRow.Children.Add(basis);
+        search = ActionUi.Input("", 8192);
+        search.Margin = new(0, 8, 0, 0);
+        AutomationProperties.SetAutomationId(search, "AiCommandSearch");
+        AutomationProperties.SetName(search, language.Get("AiPanel_SearchCommands"));
+        searchPlaceholder = ActionUi.Text(language.Get("AiPanel_SearchCommands"), 13, ActionUi.Muted);
+        searchPlaceholder.Margin = new(10, 8, 10, 0);
+        searchPlaceholder.IsHitTestVisible = false;
+        var searchShell = new Grid();
+        searchShell.Children.Add(search); searchShell.Children.Add(searchPlaceholder); railHeader.Children.Add(searchShell);
+        input = ActionUi.Input("", 8192); input.MinHeight = 36; input.MaxHeight = 104; input.MinLines = 1; input.MaxLines = 5;
         input.AcceptsReturn = true; input.TextWrapping = TextWrapping.Wrap;
         input.VerticalContentAlignment = VerticalAlignment.Top;
         input.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; AutomationProperties.SetAutomationId(input, "AiCommandInput");
-        AutomationProperties.SetName(input, language.Get("AiPanelWindow_011"));
-        placeholder = ActionUi.Text(language.Get("AiPanelWindow_012"), 12, ActionUi.Muted);
-        placeholder.Margin = new(10, 8, 10, 0); placeholder.VerticalAlignment = VerticalAlignment.Top; placeholder.IsHitTestVisible = false;
-        var inputShell = new Grid(); inputShell.Children.Add(input); inputShell.Children.Add(placeholder); railHeader.Children.Add(inputShell);
-        var shortcuts = ActionUi.Text(language.Get("AiPanelWindow_013"), 12, ActionUi.Muted); shortcuts.Margin = new(0, 6, 0, 0);
-        shortcuts.ToolTip = language.Get("AiPanelWindow_014");
-        input.ToolTip = language.Get("AiPanelWindow_015"); railHeader.Children.Add(shortcuts);
-        direct = ActionUi.Button(language.Get("AiPanelWindow_016"), () => _ = SubmitAsync(input.Text), primary: true); direct.Margin = new(0, 8, 0, 0);
-        AutomationProperties.SetAutomationId(direct, "AiDirectCommand"); railHeader.Children.Add(direct);
+        AutomationProperties.SetName(input, language.Get("AiPanel_CustomRewriteTitle"));
+        input.ToolTip = language.Get("AiPanel_CustomRewriteKeys");
+        var editor = new DockPanel { Margin = new(0, 0, 0, 8) };
+        DockPanel.SetDock(header, Dock.Right); editor.Children.Add(header);
+        direct = ActionUi.Button(language.Get("AiPanel_RunRewrite"), () => _ = SubmitAsync(input.Text), primary: true);
+        direct.VerticalAlignment = VerticalAlignment.Top; direct.Margin = new(8, 0, 7, 0);
+        AutomationProperties.SetAutomationId(direct, "AiDirectCommand");
+        DockPanel.SetDock(direct, Dock.Right); editor.Children.Add(direct);
+        rewritePlaceholder = ActionUi.Text(language.Get("AiPanel_RewritePlaceholder"), 13, ActionUi.Muted);
+        rewritePlaceholder.Margin = new(10, 8, 10, 0);
+        rewritePlaceholder.VerticalAlignment = VerticalAlignment.Top;
+        rewritePlaceholder.IsHitTestVisible = false;
+        var rewriteShell = new Grid();
+        rewriteShell.Children.Add(input); rewriteShell.Children.Add(rewritePlaceholder); editor.Children.Add(rewriteShell);
+        DockPanel.SetDock(editor, Dock.Top); root.Children.Add(editor);
         commandViews = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 6, 0, 0) };
         foreach (var view in new[] { "All", "Pinned", "Recent" })
         {
@@ -160,6 +160,11 @@ internal sealed partial class AiPanelWindow : Window
         filter.Resources["ControlButtonLine"] = Brushes.Transparent;
         railHeader.Children.Add(filter); DockPanel.SetDock(railHeader, Dock.Top); rail.Children.Add(railHeader);
         var commandFooter = new StackPanel();
+        pinFeedback = ActionUi.Text("", 12, ActionUi.Muted);
+        pinFeedback.Margin = new(4, 6, 0, 0);
+        AutomationProperties.SetAutomationId(pinFeedback, "AiPinFeedback");
+        AutomationProperties.SetLiveSetting(pinFeedback, AutomationLiveSetting.Polite);
+        commandFooter.Children.Add(pinFeedback);
         var deletionLine = new DockPanel(); var restoreCommand = QuietButton(language.Get("AiPanelWindow_018"), () => { if (!preferences.TryRestoreDeleted(out var error)) hint!.Text = error == null ? "" : UiText.Current(error, language.Culture); });
         AutomationProperties.SetAutomationId(restoreCommand, "AiRestoreDeletedPrompt"); DockPanel.SetDock(restoreCommand, Dock.Right); deletionLine.Children.Add(restoreCommand);
         deletionText = ActionUi.Text("", 12, ActionUi.Muted); AutomationProperties.SetAutomationId(deletionText, "AiDeletedPromptNotice"); deletionLine.Children.Add(deletionText);
@@ -169,36 +174,38 @@ internal sealed partial class AiPanelWindow : Window
         commandRows.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var commandScroll = new ScrollViewer { Content = commandRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         AutomationProperties.SetAutomationId(commandScroll, "AiCommandList"); rail.Children.Add(commandScroll);
-        commandArea = ActionUi.Card(rail, new(14)); AutomationProperties.SetAutomationId(commandArea, "AiCommandArea"); main.Children.Add(commandArea);
+        commandArea = ActionUi.Card(rail, new(14)); commandArea.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetAutomationId(commandArea, "AiCommandArea"); main.Children.Add(commandArea);
         var right = new DockPanel(); var readerArea = ActionUi.Card(right, new(16));
         AutomationProperties.SetAutomationId(readerArea, "AiReaderArea"); Grid.SetColumn(readerArea, 2); main.Children.Add(readerArea);
-        var showCommandsLabel = language.Get("AiPanel_ShowCommands");
-        showCommands = ActionUi.Button(commandTitle, ShowCommands, "show-left-pane");
-        showCommands.HorizontalAlignment = HorizontalAlignment.Left;
-        showCommands.MinHeight = 28;
-        showCommands.Padding = new(6, 4, 6, 4);
-        showCommands.Margin = new(0, 0, 0, 8);
-        showCommands.ToolTip = showCommandsLabel;
-        showCommands.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetName(showCommands, $"{commandTitle} — {showCommandsLabel}");
-        AutomationProperties.SetAutomationId(showCommands, "AiShowCommands");
-        DockPanel.SetDock(showCommands, Dock.Top);
-        right.Children.Add(showCommands);
-        var footer = new DockPanel { Margin = new(0, 16, 0, 0) };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(12, 0, 0, 0) };
+        outputActions = new DockPanel { Margin = new(0, 0, 0, 8) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 0, 12, 0) };
         copy = ActionUi.Button(language.Get("AiPanelWindow_019"), Copy); replace = ActionUi.Button(language.Get(selection == null ? "Ocr_Apply" : "AiPanelWindow_020"), () => _ = ApplyAsync(), primary: true);
         AutomationProperties.SetAutomationId(copy, "AiCopy"); AutomationProperties.SetAutomationId(replace, "AiReplace");
         copy.Margin = new(0); replace.Margin = new(8, 0, 0, 0);
-        actions.Children.Add(copy); actions.Children.Add(replace); DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
-        status = ActionUi.Text("", 12, ActionUi.Muted); footer.Children.Add(status); DockPanel.SetDock(footer, Dock.Bottom); right.Children.Add(footer);
+        copy.ToolTip = language.Get("AiPanel_CopyResultKeys");
+        actions.Children.Add(copy); actions.Children.Add(replace); DockPanel.SetDock(actions, Dock.Left); outputActions.Children.Add(actions);
+        status = ActionUi.Text("", 12, ActionUi.Muted); outputActions.Children.Add(status);
+        DockPanel.SetDock(outputActions, Dock.Top); right.Children.Add(outputActions);
         AutomationProperties.SetAutomationId(status, "AiSourceStatus");
         var body = new DockPanel();
-        hint = ActionUi.Text("", 12, ActionUi.Muted); hint.Margin = new(0, 10, 0, 0); DockPanel.SetDock(hint, Dock.Bottom); body.Children.Add(hint);
+        hint = ActionUi.Text("", 12, ActionUi.Muted);
+        AutomationProperties.SetLiveSetting(hint, AutomationLiveSetting.Polite);
+        var hintStyle = new Style(typeof(TextBlock));
+        var emptyHint = new Trigger { Property = TextBlock.TextProperty, Value = "" };
+        emptyHint.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+        hintStyle.Triggers.Add(emptyHint);
+        pinFeedback.Style = hintStyle;
+        hint.Style = hintStyle;
+        DockPanel.SetDock(hint, Dock.Top); right.Children.Add(hint);
+        DockPanel.SetDock(basisRow, Dock.Top); right.Children.Add(basisRow);
         original = AiMarkdownView.Literal(text); AutomationProperties.SetAutomationId(original, "AiOriginalText");
         var originalBody = new DockPanel();
         var originalHeader = new DockPanel { Margin = new(4, 0, 4, 0), Height = 28 };
-        var copyOriginal = QuietButton(language.Get("AiPanelWindow_047"), () => Copy(originalText: true));
-        AutomationProperties.SetAutomationId(copyOriginal, "AiCopyOriginal"); DockPanel.SetDock(copyOriginal, Dock.Right); originalHeader.Children.Add(copyOriginal);
+        var originalMore = QuietButton("", () => { }, "more");
+        AutomationProperties.SetAutomationId(originalMore, "AiOriginalMore");
+        AttachMenu(originalMore, "AiPanel_OriginalOptions", MenuCommand("AiPanelWindow_047", "AiCopyOriginal", () => Copy(originalText: true)));
+        DockPanel.SetDock(originalMore, Dock.Right); originalHeader.Children.Add(originalMore);
         originalHeader.Children.Add(ActionUi.Heading(language.Get("AiPanelWindow_023"), 14));
         DockPanel.SetDock(originalHeader, Dock.Top); originalBody.Children.Add(originalHeader);
         originalMetadata = ActionUi.Text(language.Get("AiPanel_OriginalMetadata"), 12, ActionUi.Muted);
@@ -228,9 +235,6 @@ internal sealed partial class AiPanelWindow : Window
         DockPanel.SetDock(resultHeader, Dock.Top); resultBody.Children.Add(resultHeader);
         resultContent = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         AutomationProperties.SetAutomationId(resultContent, "AiResultContent");
-        emptyResult = ActionUi.Text(language.Get("AiPanel_EmptyResult"), 13, ActionUi.Muted);
-        emptyResult.Margin = new(20); emptyResult.VerticalAlignment = VerticalAlignment.Top;
-        resultContent.Content = emptyResult;
         resultBody.Children.Add(resultContent); resultCard = new Border { Child = resultBody };
         AutomationProperties.SetAutomationId(resultCard, "AiResultPane");
         originalCard = new Border { Child = originalBody };
@@ -247,12 +251,18 @@ internal sealed partial class AiPanelWindow : Window
         right.Children.Add(body); root.Children.Add(main); Content = root;
         preferences.Changed += OnPreferencesChanged;
         preferences.UndoChanged += RenderCommands;
-        input.TextChanged += (_, _) => { if (!syncing) Session.Draft = input.Text; RenderCommands(); };
+        input.TextChanged += (_, _) => { if (!syncing) Session.Draft = input.Text; RefreshCustomEditor(); };
+        search.TextChanged += (_, _) => RenderCommands();
         category.SelectionChanged += (_, _) => { if (!syncing) RenderCommands(); };
-        TextCompositionManager.AddPreviewTextInputStartHandler(input, (_, _) => composing = true);
-        input.PreviewTextInput += (_, _) => composing = false;
-        input.PreviewKeyUp += (_, e) => { if (e.Key is Key.Enter or Key.Escape || e.Key == Key.ImeProcessed) composing = false; };
+        foreach (var box in new[] { input, search })
+        {
+            TextCompositionManager.AddPreviewTextInputStartHandler(box, (_, _) => composing = true);
+            box.PreviewTextInput += (_, _) => composing = false;
+            box.PreviewKeyUp += (_, e) => { if (e.Key is Key.Enter or Key.Escape or Key.ImeProcessed) composing = false; };
+            box.LostKeyboardFocus += (_, _) => composing = false;
+        }
         input.PreviewKeyDown += InputKey;
+        search.PreviewKeyDown += SearchKey;
         PreviewKeyDown += WindowKey;
         PreviewMouseDown += (_, _) => interactionRevision++;
         GotKeyboardFocus += (_, _) => interactionRevision++;
@@ -266,20 +276,67 @@ internal sealed partial class AiPanelWindow : Window
 
     private void HideCommands()
     {
-        showCommands.Visibility = Visibility.Visible;
-        showCommands.Focus();
+        more.Focus();
         commandArea.Visibility = Visibility.Collapsed;
-        main.ColumnDefinitions[0].Width = new(0);
-        main.ColumnDefinitions[1].Width = new(0);
+        SetSidebarWidth(false);
     }
 
     private void ShowCommands()
     {
-        main.ColumnDefinitions[0].Width = new(264);
-        main.ColumnDefinitions[1].Width = new(18);
+        SetSidebarWidth(true);
         commandArea.Visibility = Visibility.Visible;
-        input.Focus();
-        showCommands.Visibility = Visibility.Collapsed;
+        RenderCommands();
+        search.Focus();
+    }
+
+    private void SetSidebarWidth(bool open)
+    {
+        main.ColumnDefinitions[0].Width = new(open ? 264 : 0);
+        main.ColumnDefinitions[1].Width = new(open ? 18 : 0);
+    }
+
+    private static Button ToolbarButton(Action action, string? icon = null, string label = "")
+    {
+        var button = ActionUi.Button(label, action, icon);
+        button.MinHeight = 40;
+        button.Cursor = Cursors.Arrow;
+        return button;
+    }
+
+    private MenuItem MenuCommand(string textKey, string id, Action action)
+    {
+        var item = new MenuItem { Header = language.Get(textKey) };
+        AutomationProperties.SetAutomationId(item, id);
+        item.Click += (_, _) =>
+        {
+            if (ItemsControl.ItemsControlFromItemContainer(item) is ContextMenu menu)
+                menu.IsOpen = false;
+            action();
+        };
+        return item;
+    }
+
+    private void AttachMenu(Button button, string nameKey, params MenuItem[] items)
+    {
+        var name = language.Get(nameKey);
+        button.ToolTip = name;
+        AutomationProperties.SetName(button, name);
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        menu.Style = (Style)FindResource("SettingsMenu");
+        foreach (var item in items) menu.Items.Add(item);
+        panelMenus.Add(menu);
+        button.ContextMenu = menu;
+        button.Click += (_, _) => { menu.IsOpen = true; };
+    }
+
+    private string QuickCommandName(AiPrompt prompt) =>
+        prompt.Id == AiPromptCatalog.ImproveWriting.Id && prompt.Name == AiPromptCatalog.ImproveWriting.Name
+            ? language.Get("AiPanel_PolishText") : UiNames.Prompt(prompt, language);
+
+    private void RefreshCustomEditor()
+    {
+        direct.IsEnabled = !Session.Busy && !string.IsNullOrWhiteSpace(input.Text);
+        rewritePlaceholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void LayoutComparison()
@@ -289,7 +346,9 @@ internal sealed partial class AiPanelWindow : Window
         if (readerSideBySide == sideBySide && readerHasResult == hasResult) return;
         readerSideBySide = sideBySide; readerHasResult = hasResult;
         comparison.ColumnDefinitions.Clear(); comparison.RowDefinitions.Clear();
-        var ratio = sideBySide ? preferences.Settings.ReaderHorizontalRatio : hasResult ? preferences.Settings.ReaderVerticalRatio : 0.68;
+        resultCard.Visibility = readerSplitter.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasResult) return;
+        var ratio = sideBySide ? preferences.Settings.ReaderHorizontalRatio : preferences.Settings.ReaderVerticalRatio;
         if (sideBySide)
         {
             comparison.ColumnDefinitions.Add(new() { Width = new(ratio, GridUnitType.Star), MinWidth = 180 });
@@ -300,7 +359,7 @@ internal sealed partial class AiPanelWindow : Window
         {
             comparison.RowDefinitions.Add(new() { Height = new(ratio, GridUnitType.Star), MinHeight = 100 });
             comparison.RowDefinitions.Add(new() { Height = new(12) });
-            comparison.RowDefinitions.Add(new() { Height = new(1 - ratio, GridUnitType.Star), MinHeight = hasResult ? 150 : 80 });
+            comparison.RowDefinitions.Add(new() { Height = new(1 - ratio, GridUnitType.Star), MinHeight = 160 });
         }
         Grid.SetRow(resultCard, sideBySide ? 0 : 2); Grid.SetColumn(resultCard, sideBySide ? 2 : 0);
         Grid.SetRow(readerSplitter, sideBySide ? 0 : 1); Grid.SetColumn(readerSplitter, sideBySide ? 1 : 0);
@@ -319,10 +378,11 @@ internal sealed partial class AiPanelWindow : Window
 
     private void SaveReaderRatio()
     {
+        if (Session.Current == null) return;
         var horizontal = readerSideBySide == true;
         var first = horizontal ? comparison.ColumnDefinitions[0].ActualWidth : comparison.RowDefinitions[0].ActualHeight;
         var last = horizontal ? comparison.ColumnDefinitions[2].ActualWidth : comparison.RowDefinitions[2].ActualHeight;
-        if (first + last <= 0 || !horizontal && Session.Current == null) return;
+        if (first + last <= 0) return;
         var ratio = Math.Clamp(first / (first + last), 0.2, 0.8);
         var settings = preferences.Settings;
         if (!preferences.TrySave(horizontal ? settings with { ReaderHorizontalRatio = ratio } : settings with { ReaderVerticalRatio = ratio }, out var error))
@@ -338,7 +398,10 @@ internal sealed partial class AiPanelWindow : Window
     // Settings are a trusted capture-monitoring surface, never an Apply authorization surface.
     internal bool HasCaptureForeground => HasForeground || managementWindow != null && IsOwnedForeground(managementWindow);
     internal bool ContainsCaptureSurface(int x, int y) => Contains(x, y)
-        || managementWindow != null && ContainsWindow(managementWindow, x, y);
+        || managementWindow != null && ContainsWindow(managementWindow, x, y)
+        || panelMenus.Any(menu => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource popup
+            && Native.GetWindowRect(popup.Handle, out var bounds)
+            && x >= bounds.Left && x < bounds.Right && y >= bounds.Top && y < bounds.Bottom);
     internal bool RequestManagement(SettingsCategory category)
     {
         if (preferences.SettingsHost == null) return false;
@@ -387,8 +450,9 @@ internal sealed partial class AiPanelWindow : Window
     }
     private void OnPreferencesChanged()
     {
+        pinFeedback.Text = "";
         if (lastProfile != preferences.SelectedProfile) { Stop(); lastProfile = preferences.SelectedProfile; }
-        RefreshCategories(); RenderCommands();
+        RefreshCategories(); Refresh();
     }
     private void RefreshCategories()
     {
@@ -402,29 +466,30 @@ internal sealed partial class AiPanelWindow : Window
     {
         if (closed) return;
         syncing = true; if (input.Text != Session.Draft) { input.Text = Session.Draft; input.CaretIndex = input.Text.Length; } syncing = false;
+        RefreshCustomEditor();
+        var hasResult = Session.Current != null;
+        basisRow.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
         basis.Text = UiText.Join(language.Get("AiPanel_RewriteSource"), BasisName(Session.BasisId)); basis.ToolTip = basis.Text;
         restart.Visibility = Session.BasisId == null ? Visibility.Collapsed : Visibility.Visible;
         var profile = preferences.SelectedProfile;
-        providerLabel.Text = UiNames.Provider(profile, language);
-        modelLabel.Text = UiNames.ProviderModel(profile, language);
         var serviceLabel = language.Get("AiPanel_ServiceSettingsFor", UiNames.ProviderAndModel(profile, language));
-        AutomationProperties.SetName(model, serviceLabel);
-        model.ToolTip = serviceLabel;
+        serviceSettings.ToolTip = serviceLabel;
+        AutomationProperties.SetHelpText(serviceSettings, serviceLabel);
         resume.Visibility = Session.Current != null && Session.BasisId != Session.Current.Id ? Visibility.Visible : Visibility.Collapsed;
         resume.Content = language.Get("AiPanel_UseCurrent");
         restart.IsEnabled = resume.IsEnabled = !Session.Busy;
         stop.Visibility = Session.Busy ? Visibility.Visible : Visibility.Collapsed;
         progress.Visibility = Session.Busy ? Visibility.Visible : Visibility.Hidden;
-        resultHeading.Text = language.Get(Session.Busy ? "AiPanelWindow_043" : "AiPanel_CurrentResult");
-        emptyResult.Text = language.Get(Session.Busy ? "AiPanel_WaitingResult" : "AiPanel_EmptyResult");
-        resultMetadata.Visibility = Session.Current == null ? Visibility.Hidden : Visibility.Visible;
-        difference.Visibility = Session.Current == null ? Visibility.Collapsed : Visibility.Visible;
+        resultHeading.Text = language.Get("AiPanel_CurrentResult");
+        resultMetadata.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
+        difference.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
         difference.IsEnabled = Session.Current != null && Session.Original.Length <= 12000 && Session.Current.Text.Length <= 12000;
         if (!difference.IsEnabled) showingDifferences = false;
         difference.Content = language.Get(showingDifferences ? "AiPanel_CleanReading" : "AiPanel_ShowDifferences");
         AutomationProperties.SetName(difference, difference.Content.ToString());
         difference.ToolTip = language.Get(difference.IsEnabled ? "AiPanel_DifferenceHelp" : "AiPanel_DifferenceLimit");
         originalMetadata.Text = language.Get(showingDifferences ? "AiPanel_RemovedLegend" : "AiPanel_OriginalMetadata");
+        originalMetadata.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
         previous.IsEnabled = !Session.Busy && Session.Index > 0; next.IsEnabled = !Session.Busy && Session.Index + 1 < Session.Versions.Count;
         previous.Visibility = next.Visibility = Session.Versions.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (Session.Current is { } current)
@@ -445,20 +510,17 @@ internal sealed partial class AiPanelWindow : Window
             }
             if (showingDifferences) execution.Text = language.Get("AiPanel_AddedLegend");
         }
-        copy.Content = language.Get("AiPanelWindow_048"); copy.IsEnabled = Session.Current != null;
+        outputActions.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
+        copy.Content = language.Get("AiPanelWindow_048"); copy.IsEnabled = hasResult;
         var writable = targetValid && CanApplyTarget() && apply != null;
-        replace.Visibility = Session.Current != null && writable ? Visibility.Visible : Visibility.Collapsed; replace.IsEnabled = !Session.Busy && !applying;
-        var primaryCopy = Session.Current != null && !writable;
+        replace.Visibility = hasResult && writable ? Visibility.Visible : Visibility.Collapsed; replace.IsEnabled = !Session.Busy && !applying;
+        var primaryCopy = hasResult && !writable;
         copy.Background = copy.BorderBrush = primaryCopy ? ActionUi.Accent : Brushes.White;
         if (!primaryCopy) copy.BorderBrush = ActionUi.Line;
         copy.Foreground = primaryCopy ? Brushes.White : ActionUi.Ink;
         copy.Resources["ControlHover"] = primaryCopy ? ActionUi.Brush("#2E58BE") : ActionUi.Brush("#EEF1F6");
         copy.Resources["ControlPressed"] = primaryCopy ? ActionUi.Brush("#24489F") : ActionUi.Brush("#E2E7F0");
-        status.Text = !targetValid
-            ? Session.Current == null ? language.Get("AiPanelWindow_049") : language.Get("AiPanelWindow_050")
-            : !CanApplyTarget()
-                ? Session.Current == null ? language.Get("AiPanelWindow_051") : language.Get("AiPanelWindow_052")
-                : Session.Current == null ? language.Get("AiPanelWindow_053") : language.Get("AiPanelWindow_054");
+        status.Text = language.Get(!targetValid ? "AiPanelWindow_050" : writable ? "AiPanelWindow_054" : "AiPanelWindow_052");
         RenderCommands();
         LayoutComparison();
     }
@@ -466,7 +528,7 @@ internal sealed partial class AiPanelWindow : Window
     {
         if (closed || Session.Busy || string.IsNullOrWhiteSpace(instruction)) return;
         var savedPrompt = preferences.Settings.Prompts.FirstOrDefault(p => p.Id == promptId);
-        var instructionName = savedPrompt == null ? language.Get("AiPanelWindow_055") : UiNames.Prompt(savedPrompt, language);
+        var instructionName = savedPrompt == null ? language.Get("AiPanelWindow_055") : QuickCommandName(savedPrompt);
         var profile = preferences.SelectedProfile;
         if (AiPolicy.ValidateProfile(profile) != null) { hint.Text = language.Get("AiPanelWindow_056"); return; }
         var key = profile.Protocol == AiProtocol.CodexCli ? "" : preferences.Secrets.Get(profile) ?? "";
@@ -480,7 +542,7 @@ internal sealed partial class AiPanelWindow : Window
             var result = await client.ExecuteAsync(profile, key, ticket.SourceText, ticket.Instruction, cancellation.Token);
             if (closed || cancellation.IsCancellationRequested) return;
             if (!result.Success) { Session.Cancel(); hint.Text = ErrorMessage(result.Status); return; }
-            if (!Session.Complete(ticket, result.Text)) { hint.Text = language.Get("AiPanelWindow_060"); return; }
+            if (!Session.Complete(ticket, result.Text, consumeDraft: promptId == null)) { hint.Text = language.Get("AiPanelWindow_060"); return; }
             instructionNames[Session.Current!.Id] = instructionName;
             versionPromptIds[Session.Current.Id] = promptId;
             foreach (var id in versionPromptIds.Keys.Where(id => !Session.Versions.Any(v => v.Id == id)).ToArray()) versionPromptIds.Remove(id);
@@ -494,7 +556,7 @@ internal sealed partial class AiPanelWindow : Window
                     hint.Text = language.Get("AiPanelWindow_061");
             }
             Refresh();
-            if (commandArea.IsVisible && interaction == interactionRevision && Session.Draft.Length == 0 && HasForeground) input.Focus();
+            if (promptId == null && interaction == interactionRevision && Session.Draft.Length == 0 && HasForeground) input.Focus();
         }
         catch (OperationCanceledException) { if (!closed && ReferenceEquals(request, cancellation)) hint.Text = language.Get("AiPanelWindow_062"); }
         catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or HttpRequestException or ObjectDisposedException)
@@ -523,9 +585,16 @@ internal sealed partial class AiPanelWindow : Window
         if (text == null) return;
         try { Clipboard.SetText(text); hint.Text = language.Get("AiPanelWindow_067"); } catch (ExternalException) { hint.Text = language.Get("AiPanelWindow_068"); }
     }
-    private void TogglePin(AiPrompt prompt)
+    private void TogglePin(AiPrompt prompt, ToggleButton pin)
     {
-        if (!preferences.TogglePin(prompt.Id, out var error)) hint!.Text = error == null ? "" : UiText.Current(error, language.Culture);
+        if (!preferences.TogglePin(prompt.Id, out var error))
+        {
+            pin.IsChecked = preferences.Settings.PinnedIds.Contains(prompt.Id);
+            pinFeedback.Text = error == null ? "" : UiText.Current(error, language.Culture);
+            return;
+        }
+        var pinned = preferences.Settings.PinnedIds.Contains(prompt.Id);
+        pinFeedback.Text = language.Get(pinned ? "SettingsFeedback_Pinned" : "SettingsFeedback_Unpinned", UiNames.Prompt(prompt, language));
     }
     private void EditPrompt(AiPrompt? prompt)
     {
@@ -537,15 +606,28 @@ internal sealed partial class AiPanelWindow : Window
     {
         if (composing || e.Key == Key.ImeProcessed) return;
         if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) { e.Handled = true; _ = SubmitAsync(input.Text); }
-        else if (e.Key == Key.Down && input.CaretIndex == input.Text.Length && input.SelectionLength == 0 && commandButtons.Count > 0 && !Session.Busy)
+    }
+    private void SearchKey(object sender, KeyEventArgs e)
+    {
+        if (composing || e.Key == Key.ImeProcessed || Keyboard.Modifiers != ModifierKeys.None) return;
+        if ((e.Key is Key.Down or Key.Enter) && commandButtons.Count > 0 && !Session.Busy)
         { commandButtons[0].Focus(); e.Handled = true; }
     }
     private void WindowKey(object sender, KeyEventArgs e)
     {
         if (composing || e.Key == Key.ImeProcessed) return;
         if (e.Key == Key.Escape && commandRows.IsKeyboardFocusWithin)
-        { e.Handled = true; input.Focus(); return; }
-        if (e.Key == Key.Escape) { e.Handled = true; if (input.Text.Length > 0) input.Clear(); else Close(); }
+        { e.Handled = true; search.Focus(); return; }
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (commandArea.IsVisible) HideCommands();
+            else if (Session.Busy) Stop();
+            else Close();
+        }
+        else if ((e.Key == Key.R || e.Key == Key.System && e.SystemKey == Key.R)
+            && Keyboard.Modifiers == ModifierKeys.Alt && copy.IsVisible)
+        { e.Handled = true; Copy(); }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; _ = ApplyAsync(); }
         else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control && !input.IsKeyboardFocusWithin)
         {

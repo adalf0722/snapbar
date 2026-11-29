@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -18,6 +19,10 @@ internal static class AiPanelTest
 {
     [DllImport("user32.dll")] private static extern bool OpenClipboard(nint window);
     [DllImport("user32.dll")] private static extern bool CloseClipboard();
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, nuint extra);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Native.Point point);
     private static IEnumerable<T> Children<T>(DependencyObject item) where T : DependencyObject
     {
         if (item is T match) yield return match;
@@ -25,6 +30,18 @@ internal static class AiPanelTest
             foreach (var child in Children<T>(VisualTreeHelper.GetChild(item, n))) yield return child;
     }
     private static Button Button(Window window, string id) => Children<Button>(window).Single(b => AutomationProperties.GetAutomationId(b) == id);
+    internal static MenuItem OpenMenuItem(Window window, string id, string buttonId = "AiPanelMore")
+    {
+        var button = Button(window, buttonId);
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        return button.ContextMenu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetAutomationId(item) == id);
+    }
+    internal static void SelectMenuItem(Window window, string id, string buttonId = "AiPanelMore")
+    {
+        var item = OpenMenuItem(window, id, buttonId);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        window.UpdateLayout();
+    }
     private static void Snapshot(Window window, string name)
     {
         window.UpdateLayout(); var content = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
@@ -61,56 +78,132 @@ internal static class AiPanelTest
                 try { Check(backup.Capture() == "ok", "AI fixture preserves original clipboard"); captured = true; } finally { CloseClipboard(); }
                 var preferences = new AiPreferences(directory); var settings = preferences.Settings;
                 var compatible = settings.Profiles.Single(p => p.Id == "compatible") with { Model = "fixture-model" };
-                Check(preferences.TrySave(settings with { SelectedProfileId = compatible.Id, Profiles = settings.Profiles.Select(p => p.Id == compatible.Id ? compatible : p).ToArray() }, out _), "AI fixture uses isolated configured service without credentials");
+                Check(preferences.TrySave(settings with { SelectedProfileId = compatible.Id, Profiles = settings.Profiles.Select(p => p.Id == compatible.Id ? compatible : p).ToArray(), QuickPromptIds = ["improve", "translate-en", "summary"] }, out _), "AI fixture uses isolated configured service without credentials");
                 var client = new Client();
                 AiManagementTest.Run(directory, Check);
                 await AiIconTest.RunAsync(directory, Check, Snapshot);
                 await AiServicesTest.RunAsync(directory, Check, Snapshot);
                 var snapshot = new SelectionSnapshot("ui", new(0, 1, 1), "# Literal source\n**keep original markers**", new(100, 100, 50, 20), false, 1, 43);
                 panel = new(snapshot, preferences, client: client); panel.Show(); panel.Activate(); await Task.Delay(100);
-                Check(Children<TextBlock>(panel).Any(x => AutomationProperties.GetAutomationId(x) == "AiActiveProvider"
-                        && x.IsVisible && x.Text == UiNames.Provider(compatible))
-                    && Children<TextBlock>(panel).Any(x => AutomationProperties.GetAutomationId(x) == "AiActiveModel"
-                        && x.IsVisible && x.Text == "fixture-model"),
-                    "AI panel visibly names the saved provider and model");
                 Border Pane(string id) => Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == id);
+                ToggleButton Pin(string id) => Children<ToggleButton>(panel).Single(b => AutomationProperties.GetAutomationId(b) == "AiPin_" + id);
+                void TogglePin(string id)
+                {
+                    var pin = Pin(id);
+                    pin.IsChecked = pin.IsChecked != true;
+                    panel.UpdateLayout();
+                }
                 var originalPane = Pane("AiOriginalPane"); var resultPane = Pane("AiResultPane");
-                Check(originalPane.IsVisible && resultPane.IsVisible && !Button(panel, "AiCopy").IsEnabled
-                    && Children<FlowDocumentScrollViewer>(originalPane).Any(v => new TextRange(v.Document.ContentStart, v.Document.ContentEnd).Text.Contains("**keep original markers**")), "AI opens with literal original and an explained result placeholder");
+                Check(originalPane.IsVisible && !resultPane.IsVisible && !Button(panel, "AiCopy").IsVisible
+                    && !Pane("AiCommandArea").IsVisible
+                    && Children<FlowDocumentScrollViewer>(originalPane).Any(v => new TextRange(v.Document.ContentStart, v.Document.ContentEnd).Text.Contains("**keep original markers**")),
+                    "AI opens with the literal original and defers the library, custom editor and result");
+                Check(panel.CommandInput.IsVisible && panel.CommandInput.ActualHeight <= 40
+                    && panel.CommandInput.TranslatePoint(new Point(0, panel.CommandInput.ActualHeight), panel).Y < originalPane.TranslatePoint(new Point(), panel).Y,
+                    "AI custom rewrite starts as a single row above the original");
+                Snapshot(panel, "original.png");
+                var service = OpenMenuItem(panel, "AiServiceSettings");
+                Check(AutomationProperties.GetHelpText(service).Contains(UiNames.Provider(compatible))
+                    && AutomationProperties.GetHelpText(service).Contains("fixture-model"),
+                    "AI service settings identify the active service in More actions");
+                Button(panel, "AiPanelMore").ContextMenu.IsOpen = false;
                 Check(await AiClipboardTest.CopyExactAsync(panel, "AiCopyOriginal", snapshot.Text), "AI original copy is available before generation");
-                Check(!Children<Expander>(panel).Single().IsExpanded, "AI category filter starts collapsed"); Snapshot(panel, "original.png");
-                var list = Children<ScrollViewer>(panel).Single(s => AutomationProperties.GetAutomationId(s) == "AiCommandList");
+                SelectMenuItem(panel, "AiShowCommands");
+                Check(!Children<Expander>(panel).Single().IsExpanded, "AI library category filter starts collapsed");
                 var initialCommands = Children<Button>(panel).Where(b => AutomationProperties.GetAutomationId(b).StartsWith("AiPrompt_", StringComparison.Ordinal)).ToArray();
                 Check(initialCommands.Length == 7 && initialCommands.All(b => b.ActualHeight > 0)
                     && Children<Button>(panel).Any(b => AutomationProperties.GetAutomationId(b) == "AiPrompt_convert-zh-script"),
                     "AI standard window lists all seven default commands including script conversion");
                 TextBlock Text(string id) => Children<TextBlock>(panel).Single(t => AutomationProperties.GetAutomationId(t) == id);
-                Check(Text("AiSourceStatus").Text.Contains("複製原文") && !Text("AiSourceStatus").Text.Contains("複製結果"),
-                    "AI readonly original status refers to original text");
+                Check(!Text("AiSourceStatus").IsVisible, "AI defers output status until there is a result");
+                TogglePin("grammar");
+                var savedPins = new AiPreferences(directory).Settings;
+                Check(Pin("grammar").IsChecked == true && savedPins.QuickPromptIds == null
+                    && savedPins.PinnedIds.SequenceEqual(new[] { "grammar", "improve", "translate-en", "summary", "shorten" }),
+                    "AI uses one saved pin order and preserves previous toolbar choices and library pins");
+                Snapshot(panel, "pinned-command.png");
+                TogglePin("grammar");
+                var savedOrder = preferences.Settings.PinnedIds;
+                foreach (var id in savedOrder) TogglePin(id);
+                Check(savedOrder.All(id => Pin(id).IsChecked == false)
+                    && new AiPreferences(directory).Settings.PinnedIds.Length == 0
+                    && Text("AiPinFeedback").Text == UiText.Get("SettingsFeedback_Unpinned", UiNames.Prompt(preferences.Settings.Prompts.Single(p => p.Id == savedOrder[^1]))),
+                    "AI library visibly unpins every command, persists zero pins and confirms the last change");
+                Snapshot(panel, "all-pins-cleared.png");
+                Check(preferences.TrySave(preferences.Settings with { PinnedIds = savedOrder }, out _),
+                    "AI fixture restores pins for later flyout checks");
+                Button(panel, "AiPrompt_improve").Focus(); await Task.Delay(40);
+                var pinTool = Pin("improve");
+                Check(pinTool.Opacity == 1 && pinTool.Focus() && pinTool.IsKeyboardFocused,
+                    "AI row management is revealed by keyboard focus and remains reachable");
+                var category = (ComboBox)Children<Expander>(panel).Single().Content;
+                var search = Children<TextBox>(panel).Single(box => AutomationProperties.GetAutomationId(box) == "AiCommandSearch");
+                category.SelectedItem = "寫作"; search.Text = "translate";
+                Check(Children<Button>(panel).Any(b => AutomationProperties.GetAutomationId(b) == "AiPrompt_translate-en"), "AI search ignores current browsing category");
+                panel.CommandInput.Focus();
                 var initialInputY = panel.CommandInput.TranslatePoint(new Point(), panel).Y;
                 var initialInputHeight = panel.CommandInput.ActualHeight;
                 panel.CommandInput.Text = string.Join("\n", Enumerable.Repeat("Multiline instruction", 8)); panel.UpdateLayout();
                 Check(panel.CommandInput.ActualHeight > initialInputHeight && panel.CommandInput.ActualHeight <= 120,
                     "AI instruction input grows for multiline text with a bounded height"); Snapshot(panel, "multiline-input.png");
                 panel.CommandInput.Clear(); panel.UpdateLayout();
-                Button(panel, "AiPrompt_improve").Focus(); await Task.Delay(40);
-                var pinTool = Button(panel, "AiPin_improve");
-                Check(pinTool.Opacity == 1 && pinTool.Focus() && pinTool.IsKeyboardFocused,
-                    "AI row management is revealed by keyboard focus and remains reachable"); panel.CommandInput.Focus();
+                panel.CommandInput.Focus();
                 var composition = new TextComposition(InputManager.Current, panel.CommandInput, "測"); panel.CommandInput.Text = "composition fixture";
                 panel.CommandInput.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition) { RoutedEvent = TextCompositionManager.PreviewTextInputStartEvent });
                 panel.CommandInput.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
                 Check(client.Calls == 0 && !panel.Session.Busy, "AI IME composition confirmation Enter never submits a request");
                 panel.CommandInput.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition) { RoutedEvent = TextCompositionManager.PreviewTextInputEvent }); panel.CommandInput.Clear();
-                var category = (ComboBox)Children<Expander>(panel).Single().Content; category.SelectedItem = "寫作"; panel.CommandInput.Text = "translate";
-                Check(Children<Button>(panel).Any(b => AutomationProperties.GetAutomationId(b) == "AiPrompt_translate-en"), "AI search ignores current browsing category");
-                await panel.SubmitAsync("Translate to English", "translate-en");
-                Check(panel.Session.Current?.Text == "A clearer English version." && panel.CommandInput.Text.Length == 0 && panel.Session.BasisId == panel.Session.Current.Id, "AI completion consumes submitted search and prepares continuation");
+                var firstResult = new TaskCompletionSource<AiTextResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                client.Handler = (_, _, _) => firstResult.Task;
+                Button(panel, "AiPrompt_translate-en").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(panel.Session.Busy && !resultPane.IsVisible,
+                    "AI quick command starts generation without displaying an empty result");
+                firstResult.SetResult(new(true, "A clearer English version."));
+                var firstResultDeadline = DateTime.UtcNow.AddSeconds(3);
+                while (panel.Session.Busy && DateTime.UtcNow < firstResultDeadline) await Task.Delay(10);
+                Check(panel.Session.Current?.Text == "A clearer English version." && search.Text == "translate"
+                    && panel.Session.BasisId == panel.Session.Current.Id, "AI quick command preserves the library search and prepares continuation");
                 panel.UpdateLayout();
                 Check(Math.Abs(panel.CommandInput.TranslatePoint(new Point(), panel).Y - initialInputY) < 1,
                     "AI input position stays fixed when continuation controls appear");
                 Check(Text("AiExecutionLabel").Text == "· 翻成英文" && !Button(panel, "AiPreviousVersion").IsVisible && !Button(panel, "AiNextVersion").IsVisible,
                     "AI first saved-command result uses its name and hides unnecessary history arrows"); Snapshot(panel, "saved-command-result.png");
+                panel.Activate();
+                var panelHandle = new WindowInteropHelper(panel).Handle;
+                Native.SetForegroundWindow(panelHandle);
+                panel.CommandInput.Focus();
+                await Task.Delay(30);
+                if (!panel.HasForeground)
+                {
+                    // Windows may deny programmatic foreground activation after a modal closes.
+                    // Click only the verified fixture and restore the cursor after it handles the click.
+                    var screen = panel.CommandInput.PointToScreen(new Point(20, 20));
+                    var point = new Native.Point { X = (int)screen.X, Y = (int)screen.Y };
+                    Check(Native.GetAncestor(WindowFromPoint(point), 2) == panelHandle, "AI shortcut fixture is the visible click target");
+                    var restoreCursor = Native.GetCursorPos(out var cursor);
+                    try
+                    {
+                        SetCursorPos(point.X, point.Y);
+                        mouse_event(0x0002, 0, 0, 0, 0);
+                        mouse_event(0x0004, 0, 0, 0, 0);
+                        await Task.Delay(50);
+                    }
+                    finally { if (restoreCursor) SetCursorPos(cursor.X, cursor.Y); }
+                }
+                Check(panel.HasForeground && panel.CommandInput.IsKeyboardFocused, "AI shortcut fixture has the custom editor in the foreground");
+                keybd_event(0x12, 0, 0, 0);
+                try
+                {
+                    await Task.Delay(20);
+                    keybd_event(0x52, 0, 0, 0);
+                    keybd_event(0x52, 0, 2, 0);
+                    await Task.Delay(20);
+                }
+                finally { keybd_event(0x12, 0, 2, 0); }
+                var copyDeadline = DateTime.UtcNow.AddSeconds(2);
+                while (!Children<TextBlock>(panel).Any(t => t.Text == UiText.Get("AiPanelWindow_067")) && DateTime.UtcNow < copyDeadline)
+                    await Task.Delay(10);
+                Check(await AiClipboardTest.ReadExactAsync("A clearer English version.", "Alt+R"), "AI Alt+R copies the exact result from the custom editor");
                 string? seenSource = null; client.Handler = (source, _, _) => { seenSource = source; return Task.FromResult(new AiTextResult(true, "Clear English.")); };
                 panel.CommandInput.Text = "再短一點"; await panel.SubmitAsync(panel.CommandInput.Text);
                 Check(seenSource == "A clearer English version." && panel.Session.Current?.BasisLabel == "第 1 版", "AI next rewrite uses prior result rather than original");
@@ -146,22 +239,26 @@ internal static class AiPanelTest
                 panel.UpdateLayout();
                 var readerArea = Pane("AiReaderArea");
                 var commandArea = Pane("AiCommandArea");
+                SelectMenuItem(panel, "AiShowCommands");
                 var hideCommands = Button(panel, "AiToggleCommands");
-                var showCommands = Button(panel, "AiShowCommands");
+                var more = Button(panel, "AiPanelMore");
                 var readerWidth = readerArea.ActualWidth;
-                var hidePosition = hideCommands.TranslatePoint(new Point(), panel);
-                Check(commandArea.IsAncestorOf(hideCommands) && hideCommands.IsVisible && !showCommands.IsVisible,
+                Check(commandArea.IsAncestorOf(hideCommands) && hideCommands.IsVisible,
                     "AI collapse control belongs to the visible command pane");
                 hideCommands.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
                 Check(!commandArea.IsVisible && readerArea.ActualWidth > readerWidth + 260
                     && originalPane.IsVisible && resultPane.IsVisible && panel.CommandInput.Text == "new draft" && panel.Session.Current?.Text == "third result",
                     "AI hiding commands expands comparison while preserving draft and history"); Snapshot(panel, "comparison-collapsed.png");
-                Check(showCommands.IsVisible && showCommands.IsKeyboardFocused
-                    && (showCommands.TranslatePoint(new Point(), panel) - hidePosition).Length < 6,
-                    "AI collapsed command entry keeps its position and receives keyboard focus");
-                showCommands.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
-                Check(commandArea.IsVisible && !showCommands.IsVisible && panel.CommandInput.IsKeyboardFocused && panel.CommandInput.Text == "new draft",
-                    "AI showing commands restores input focus and draft");
+                Check(more.IsVisible && more.IsKeyboardFocused, "AI closing the library restores focus to More actions");
+                SelectMenuItem(panel, "AiShowCommands");
+                Check(commandArea.IsVisible && search.IsKeyboardFocused && search.Text == "translate",
+                    "AI reopening the library restores the independent search");
+                panel.CommandInput.Focus();
+                Check(panel.CommandInput.IsKeyboardFocused && panel.CommandInput.Text == "new draft", "AI reopening the custom editor restores its draft");
+                client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "third result"));
+                await panel.SubmitAsync(preferences.Settings.Prompts.Single(prompt => prompt.Id == "summary").Instruction, "summary"); panel.UpdateLayout();
+                Check(panel.CommandInput.Text == "new draft" && Text("AiExecutionLabel").Text == "· 摘要",
+                    "AI quick commands preserve a separate custom rewrite draft");
                 var longInstruction = string.Join("\n", Enumerable.Repeat("保留原意並改善語氣，不添加未提供的資訊。", 250));
                 client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "third result"));
                 await panel.SubmitAsync(longInstruction); panel.UpdateLayout();
@@ -254,10 +351,128 @@ internal static class AiPanelTest
                 Check(shortcutInstruction == shortcutPrompt.Instruction && panel.Session.Current?.Text == "Direct AI fixture result"
                     && value.Current.Value == before, "direct AI shortcut runs only the selected command and leaves the source unchanged");
                 panel.Close(); panel = null; await ForegroundFixture(); element.SetFocus();
+                var extraPins = Enumerable.Range(1, 12)
+                    .Select(index => new AiPrompt($"scroll-pin-{index}", $"Fixture pin {index}", $"Fixture instruction {index}", ""))
+                    .ToArray();
+                Check(preferences.TrySave(preferences.Settings with
+                {
+                    Prompts = [.. preferences.Settings.Prompts, .. extraPins],
+                    PinnedIds = [.. preferences.Settings.PinnedIds, .. extraPins.Select(prompt => prompt.Id)]
+                }, out _), "AI scroll fixture persists more pins than fit in the flyout");
+                controller.ConfigureActions(ActionCatalog.SetPlacement(new ActionSettings(), "ai", ActionPlacement.Bar));
+                await controller.CaptureAsync(false, 0, 0);
+                var bar = Application.Current.Windows.OfType<PopupWindow>().Single(window => window.IsVisible);
+                var aiButton = bar.FindActionButton(TextAction.Ai);
+                Check(!Children<Button>(bar).Any(button => AutomationProperties.GetAutomationId(button) == "AiCommandsChevron"),
+                    "AI toolbar uses one visible button for the panel and hover menu");
+                (int X, int Y) Center(FrameworkElement item)
+                {
+                    var point = item.PointToScreen(new Point(item.ActualWidth / 2, item.ActualHeight / 2));
+                    return ((int)point.X, (int)point.Y);
+                }
+                Button? Pinned(string id) => PresentationSource.CurrentSources.OfType<HwndSource>()
+                    .Select(source => source.RootVisual).OfType<DependencyObject>().SelectMany(root => Children<Button>(root))
+                    .FirstOrDefault(button => button.IsVisible && AutomationProperties.GetAutomationId(button) == "AiPinned_" + id);
+                var hover = Center(aiButton);
+                Check(SetCursorPos(hover.X, hover.Y), "AI pointer reaches the selection toolbar");
+                await Task.Delay(520);
+                var pinnedButton = Pinned("translate-en") ?? throw new InvalidOperationException("Hover did not show the pinned AI command");
+                var pinRows = (StackPanel)pinnedButton.Parent;
+                var pinScroll = PresentationSource.FromVisual(pinRows) is HwndSource pinSource
+                    ? Children<ScrollViewer>(pinSource.RootVisual).Single(scroll => AutomationProperties.GetAutomationId(scroll) == "AiPinnedCommandsScroll")
+                    : throw new InvalidOperationException("AI flyout does not have a native scroll container");
+                Check(pinRows.Children.OfType<Button>().Select(AutomationProperties.GetAutomationId)
+                    .SequenceEqual(preferences.Settings.PinnedIds.Select(id => "AiPinned_" + id))
+                    && pinScroll.ScrollableHeight > 0 && pinScroll.ActualHeight <= 240 && controller.ActiveAiWindow == null,
+                    "AI hover lists every pin in saved order inside a bounded scrollable flyout");
+                var targetPoint = Center(pinnedButton);
+                Check(SetCursorPos(targetPoint.X, targetPoint.Y), "AI pointer reaches the second layer");
+                await Task.Delay(400);
+                Check(pinnedButton.IsVisible && bar.Contains(targetPoint.X, targetPoint.Y)
+                    && Native.GetIdentity(Native.GetForegroundWindow())?.ProcessId == fixture.Id,
+                    "AI pointer can leave the main button and dwell in the flyout without losing source focus");
+                var scrollDeadline = DateTime.UtcNow.AddSeconds(2);
+                while (pinScroll.VerticalOffset < pinScroll.ScrollableHeight - 1 && DateTime.UtcNow < scrollDeadline)
+                {
+                    mouse_event(0x0800, 0, 0, unchecked((uint)-120), 0);
+                    await Task.Delay(50);
+                }
+                var lastPin = Pinned(extraPins[^1].Id);
+                if (lastPin == null)
+                {
+                    Native.GetCursorPos(out var cursor);
+                    Console.WriteLine($"AI SCROLL DIAGNOSTIC offset={pinScroll.VerticalOffset}/{pinScroll.ScrollableHeight}; toolbar-visible={bar.IsVisible}; pointer-in-toolbar={bar.Contains(cursor.X, cursor.Y)}; source-foreground={Native.GetIdentity(Native.GetForegroundWindow())?.ProcessId == fixture.Id}");
+                    throw new InvalidOperationException("The flyout closed before reaching the last pin");
+                }
+                targetPoint = Center(lastPin);
+                var lastPinInFlyout = bar.Contains(targetPoint.X, targetPoint.Y);
+                var scrollKeptSource = Native.GetIdentity(Native.GetForegroundWindow())?.ProcessId == fixture.Id;
+                if (!lastPinInFlyout || !scrollKeptSource || pinScroll.VerticalOffset <= 0)
+                    Console.WriteLine($"AI SCROLL DIAGNOSTIC offset={pinScroll.VerticalOffset}/{pinScroll.ScrollableHeight}; last-pin-in-flyout={lastPinInFlyout}; source-foreground={scrollKeptSource}");
+                Check(pinScroll.VerticalOffset > 0 && lastPinInFlyout && scrollKeptSource,
+                    "AI native wheel reaches the last pin and keeps the source in the foreground");
+                Check(SetCursorPos(targetPoint.X, targetPoint.Y), "AI pointer reaches the pin revealed by scrolling");
+                Check(Native.GetAncestor(WindowFromPoint(new Native.Point { X = targetPoint.X, Y = targetPoint.Y }), 2)
+                    == ((HwndSource)PresentationSource.FromVisual(lastPin)).Handle, "AI flyout is the verified native click target");
+                var callsBeforeClick = client.Calls;
+                mouse_event(0x0002, 0, 0, 0, 0);
+                mouse_event(0x0004, 0, 0, 0, 0);
+                var flyoutDeadline = DateTime.UtcNow.AddSeconds(4);
+                while (controller.ActiveAiWindow?.Session.Current == null && DateTime.UtcNow < flyoutDeadline) await Task.Delay(20);
+                panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("Pinned AI click did not open the panel");
+                Check(client.Calls == callsBeforeClick + 1
+                    && shortcutInstruction == extraPins[^1].Instruction
+                    && panel.Session.Current?.Text == "Direct AI fixture result" && value.Current.Value == before,
+                    "AI flyout click runs exactly the selected pin and leaves the original unchanged");
+                panel.Close(); panel = null; await ForegroundFixture(); element.SetFocus();
+                await controller.CaptureAsync(false, 0, 0);
+                async Task HoverAiAgain()
+                {
+                    var morePoint = Center(Button(bar, "MoreActions"));
+                    if (!SetCursorPos(morePoint.X, morePoint.Y)) throw new InvalidOperationException("Could not move the pointer within the toolbar");
+                    await Task.Delay(50);
+                    var anchorPoint = Center(bar.FindActionButton(TextAction.Ai));
+                    if (!SetCursorPos(anchorPoint.X, anchorPoint.Y)) throw new InvalidOperationException("Could not move the pointer onto AI");
+                    await Task.Delay(520);
+                }
+                await HoverAiAgain();
+                var reopened = Pinned("translate-en") != null && pinScroll.VerticalOffset == 0;
+                Check(reopened && bar.HandleMenuKey(0x26), "AI hover menu returns to the first pin and accepts keyboard navigation");
+                await Task.Delay(150);
+                Check(pinScroll.VerticalOffset > 0 && bar.HandleMenuKey(0x1B), "AI keyboard navigation scrolls the last pin into view");
+                await Task.Delay(250);
+                Check(Pinned("translate-en") == null, "AI keyboard Escape closes the second layer");
+                await HoverAiAgain();
+                var stalePin = Pinned("translate-en") ?? throw new InvalidOperationException("AI stale-selection fixture could not open the flyout");
+                var pattern = (TextPattern)element.GetCurrentPattern(TextPattern.Pattern);
+                var previousRange = pattern.GetSelection().Single().Clone();
+                var changedRange = pattern.DocumentRange.Clone();
+                changedRange.MoveEndpointByRange(TextPatternRangeEndpoint.End, changedRange, TextPatternRangeEndpoint.Start);
+                changedRange.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1);
+                changedRange.Select();
+                var staleResult = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnStaleStatus(string _) => staleResult.TrySetResult();
+                controller.Status += OnStaleStatus;
+                var callsBeforeStale = client.Calls;
+                try
+                {
+                    stalePin.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    await staleResult.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                    Check(client.Calls == callsBeforeStale && controller.ActiveAiWindow == null,
+                        "AI refuses to run a pinned command when the original selection changes");
+                }
+                finally { controller.Status -= OnStaleStatus; previousRange.Select(); }
                 client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "AI fixture replacement"));
                 await controller.CaptureAsync(false, 0, 0); Check(controller.ActiveSelection is { Editable: true }, "AI captures an editable original selection");
                 var selectedText = controller.ActiveSelection!.Text;
-                await controller.ExecuteAsync(TextAction.Ai); panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("AI panel did not open");
+                var callsBeforePanel = client.Calls;
+                bar.FindActionButton(TextAction.Ai).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var manualDeadline = DateTime.UtcNow.AddSeconds(4);
+                while (controller.ActiveAiWindow == null && DateTime.UtcNow < manualDeadline) await Task.Delay(20);
+                panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("AI panel did not open");
+                Check(client.Calls == callsBeforePanel && panel.Session.Current == null
+                    && !Children<Button>(panel).Any(button => AutomationProperties.GetAutomationId(button).StartsWith("AiQuick_", StringComparison.Ordinal)),
+                    "AI main button opens the custom panel without executing or repeating the pinned row");
                 async Task ForegroundPanel()
                 {
                     panel.Activate(); Console.WriteLine("WAITING: activate SnapBar · AI 改寫 if necessary (up to 60 seconds)"); var until = DateTime.UtcNow.AddSeconds(60);

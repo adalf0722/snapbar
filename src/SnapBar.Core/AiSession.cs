@@ -47,7 +47,7 @@ public sealed class AiSession
         return active;
     }
 
-    public bool Complete(AiRequestTicket ticket, string text)
+    public bool Complete(AiRequestTicket ticket, string text, bool consumeDraft = true)
     {
         if (active == null || !ReferenceEquals(active, ticket)) return false;
         active = null;
@@ -60,7 +60,7 @@ public sealed class AiSession
         versions.Add(version);
         if (versions.Count > 20) versions.RemoveRange(0, versions.Count - 20);
         Index = versions.Count - 1;
-        if (draftRevision == ticket.DraftRevision)
+        if (draftRevision == ticket.DraftRevision && (consumeDraft || Draft.Length == 0))
         {
             Draft = "";
             SetBasis(version);

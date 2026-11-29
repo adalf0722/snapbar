@@ -9,7 +9,7 @@ using SnapBar.Windows;
 
 namespace SnapBar.App;
 
-public sealed class PopupWindow : Window
+public sealed partial class PopupWindow : Window
 {
     private readonly StackPanel root = new(), row = new() { Orientation = Orientation.Horizontal }, menuRows = new();
     private readonly Border shell, more, searchBox;
@@ -73,6 +73,7 @@ public sealed class PopupWindow : Window
         manage.Focusable = false; manage.IsTabStop = false; menu.Children.Add(manage);
         more = new Border { Child = menu, Background = Brushes.White, CornerRadius = new(8), Visibility = Visibility.Collapsed };
         root.Children.Add(more); Content = shell;
+        InitializeAiCommands();
         searchInput.TextChanged += (_, _) =>
         {
             if (syncingQuery) return;
@@ -98,6 +99,7 @@ public sealed class PopupWindow : Window
     public void Present(SelectionSnapshot selection, int x, int y, string searchTemplate = WebActionPolicy.DefaultSearchTemplate,
         ActionSettings? actionSettings = null, bool usePointer = false)
     {
+        CloseAiCommands();
         snapshot = selection; pointerX = x; pointerY = y; this.searchTemplate = searchTemplate;
         this.usePointer = usePointer;
         UiText.Refresh(this);
@@ -139,6 +141,7 @@ public sealed class PopupWindow : Window
             }
             else AutomationProperties.SetAutomationId(button, "CustomAction_" + item.Id);
             row.Children.Add(button);
+            if (item.BuiltIn == TextAction.Ai) AttachAiCommands(button, dark);
         }
         var dots = ActionUi.Button("", ToggleMore, "more"); dots.Height = 36; dots.Margin = new(2, 1, 0, 1);
         dots.Padding = new(10, 6, 10, 6); dots.Background = Brushes.Transparent; dots.BorderThickness = new(0);
@@ -151,6 +154,7 @@ public sealed class PopupWindow : Window
     { if (item.BuiltIn is { } action) ActionRequested?.Invoke(action); else CustomActionRequested?.Invoke(item.Id); }
     private void ToggleMore()
     {
+        CloseAiCommands();
         if (MenuOpen)
         {
             CloseMore();
@@ -291,6 +295,7 @@ public sealed class PopupWindow : Window
 
     public bool HandleMenuKey(uint key)
     {
+        if (IsVisible && HandleAiCommandKey(key)) return true;
         if (!IsVisible || !MenuOpen) return false;
         if (key is 0x10 or 0x11 or 0xA0 or 0xA1 or 0xA2 or 0xA3) return true;
         if (key == 0x1B) { if (query.Length == 0) CloseMore(); else UpdateQuery(""); return true; }
@@ -337,8 +342,11 @@ public sealed class PopupWindow : Window
         var previous = Native.GetDpiForWindow(handle); SizeAndPlace(); if (Native.GetDpiForWindow(handle) != previous) SizeAndPlace();
     }
 
-    public void Dismiss() { EndSearchInput(); more.Visibility = Visibility.Collapsed; query = ""; Hide(); }
-    public bool Contains(int x, int y) => IsVisible && Native.GetWindowRect(handle, out var r) && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
+    public void Dismiss() { CloseAiCommands(); EndSearchInput(); more.Visibility = Visibility.Collapsed; query = ""; Hide(); }
+    public bool Contains(int x, int y) => IsVisible && (ContainsWindow(handle, x, y) || ContainsAiCommands(x, y));
+
+    private static bool ContainsWindow(nint hwnd, int x, int y) =>
+        Native.GetWindowRect(hwnd, out var r) && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
 
     internal bool ShouldDismissForPointer()
     {
@@ -348,7 +356,7 @@ public sealed class PopupWindow : Window
         var position = (cursor.X, cursor.Y);
         var moved = lastPointer is { } previous && previous != position;
         lastPointer = position;
-        if (!moved || MenuOpen || HasSearchForeground || !Native.GetWindowRect(handle, out var bounds))
+        if (!moved || MenuOpen || aiCommands.IsOpen || HasSearchForeground || !Native.GetWindowRect(handle, out var bounds))
             return false;
 
         const double marginDip = 48;

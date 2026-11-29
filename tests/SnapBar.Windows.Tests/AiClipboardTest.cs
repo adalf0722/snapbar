@@ -24,14 +24,19 @@ internal static class AiClipboardTest
 
     internal static async Task<bool> CopyExactAsync(Window panel, string buttonId, string expected)
     {
-        var button = Children<Button>(panel).Single(b => AutomationProperties.GetAutomationId(b) == buttonId);
+        var button = buttonId == "AiCopyOriginal" ? null
+            : Children<Button>(panel).Single(b => AutomationProperties.GetAutomationId(b) == buttonId);
         var deadline = Stopwatch.StartNew();
         var attempts = 0;
         do
         {
-            if (!button.IsEnabled) return false;
             attempts++;
-            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (button == null) AiPanelTest.SelectMenuItem(panel, buttonId, "AiOriginalMore");
+            else
+            {
+                if (!button.IsVisible || !button.IsEnabled) return false;
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
             // Retry the actual UI action only when the application reports busy.
             // A successful copy with incorrect content must never be retried.
             var labels = Children<TextBlock>(panel).Select(t => t.Text).ToArray();
@@ -47,7 +52,7 @@ internal static class AiClipboardTest
         return false;
     }
 
-    private static async Task<bool> ReadExactAsync(string expected, string buttonId)
+    internal static async Task<bool> ReadExactAsync(string expected, string buttonId)
     {
         // WPF GetText may return an empty string when OLE cannot obtain the data
         // object. Only retry lock contention, never an available wrong value.

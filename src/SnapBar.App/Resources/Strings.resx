@@ -2776,10 +2776,10 @@ Its enabled state will be preserved.</value>
     <value>Moved “{0}” to {1}.</value>
   </data>
   <data name="SettingsFeedback_Pinned" xml:space="preserve">
-    <value>Pinned “{0}” to the AI panel.</value>
+    <value>Pinned “{0}”.</value>
   </data>
   <data name="SettingsFeedback_Unpinned" xml:space="preserve">
-    <value>Unpinned “{0}” from the AI panel.</value>
+    <value>Unpinned “{0}”.</value>
   </data>
   <data name="SettingsFeedback_Connect" xml:space="preserve">
     <value>Connect an AI service to use these {0} commands.</value>
@@ -3093,4 +3093,14 @@ Its enabled state will be preserved.</value>
   <data name="AiSettings_ServiceSwitchPreview" xml:space="preserve"><value>Switch to {0}.</value></data>
   <data name="AiSettings_IncompleteService" xml:space="preserve"><value>Complete the service setup to switch.</value></data>
   <data name="AiSettings_IncompleteServiceDraft" xml:space="preserve"><value>Save these settings, then complete the service setup to switch.</value></data>
+  <data name="AiPanel_PolishText" xml:space="preserve"><value>Polish text</value></data>
+  <data name="AiPanel_More" xml:space="preserve"><value>More actions</value></data>
+  <data name="AiPanel_CommandLibrary" xml:space="preserve"><value>Command library</value></data>
+  <data name="AiPanel_SearchCommands" xml:space="preserve"><value>Search commands</value></data>
+  <data name="AiPanel_CustomRewriteTitle" xml:space="preserve"><value>Custom rewrite</value></data>
+  <data name="AiPanel_CustomRewriteKeys" xml:space="preserve"><value>Enter to run · Shift+Enter for a new line</value></data>
+  <data name="AiPanel_RunRewrite" xml:space="preserve"><value>Run rewrite</value></data>
+  <data name="AiPanel_OriginalOptions" xml:space="preserve"><value>Original text options</value></data>
+  <data name="AiPanel_CopyResultKeys" xml:space="preserve"><value>Copy result (Alt+R)</value></data>
+  <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>Enter a custom rewrite instruction…</value></data>
 </root>

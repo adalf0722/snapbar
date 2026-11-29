@@ -11,7 +11,16 @@ public sealed partial class SelectionController
     private AiPanelWindow? aiWindow;
     internal AiPanelWindow? ActiveAiWindow => aiWindow;
     internal void ConfigureAi(AiPreferences preferences, IAiTextClient? client = null)
-    { aiPreferences = preferences; aiClient = client; }
+    {
+        aiPreferences = preferences;
+        aiClient = client;
+        popup.AiCommands = () =>
+        {
+            var settings = preferences.Settings;
+            return settings.PinnedIds
+                .Select(id => settings.Prompts.FirstOrDefault(prompt => prompt.Id == id)).OfType<AiPrompt>().ToArray();
+        };
+    }
 
     private async Task OpenAiAsync(bool direct = false, string? promptId = null)
     {
