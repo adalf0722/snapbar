@@ -20,7 +20,6 @@ internal sealed partial class AiPanelWindow
         var focused = commandRows.IsKeyboardFocusWithin ? Keyboard.FocusedElement as DependencyObject : null;
         var focusedId = focused == null ? null : FindPromptId(focused);
         ToggleButton? pinToRefocus = null;
-        searchPlaceholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         commandRows.Children.Clear(); commandRows.RowDefinitions.Clear(); commandButtons.Clear();
         var settings = preferences.Settings; var chosen = categoryValues.ElementAtOrDefault(category.SelectedIndex) ?? "";
         deletionNotice.Visibility = preferences.LastDeletion == null ? Visibility.Collapsed : Visibility.Visible;
@@ -31,8 +30,8 @@ internal sealed partial class AiPanelWindow
             viewButton.Background = (string)viewButton.Tag == commandView ? ActionUi.Pale : Brushes.Transparent;
             AutomationProperties.SetItemStatus(viewButton, (string)viewButton.Tag == commandView ? language.Get("AiPanel_SelectedView") : "");
         }
-        var searching = !string.IsNullOrWhiteSpace(search.Text);
-        var items = UiNames.SearchPrompts(settings, search.Text, chosen, recentFirst: true, language: language)
+        var searching = !string.IsNullOrWhiteSpace(commandQuery);
+        var items = UiNames.SearchPrompts(settings, commandQuery, chosen, recentFirst: true, language: language)
             .Where(p => searching || commandView == "All" || (commandView == "Pinned" ? settings.PinnedIds : settings.RecentIds).Contains(p.Id)).ToList();
         for (var index = 0; index < items.Count; index++)
         {
@@ -45,7 +44,7 @@ internal sealed partial class AiPanelWindow
             Grid.SetRow(tile, index);
             var surface = new Grid(); surface.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             surface.ColumnDefinitions.Add(new() { Width = new(26) }); surface.ColumnDefinitions.Add(new() { Width = new(26) }); tile.Child = surface;
-            var button = ActionUi.Button(UiNames.Prompt(prompt, language), () => _ = SubmitAsync(prompt.Instruction, prompt.Id));
+            var button = ActionUi.Button(UiNames.Prompt(prompt, language), () => RunSavedPrompt(prompt.Id));
             button.Style = (Style)FindResource("AiPanelCommandButton");
             button.BorderThickness = new(0); button.Margin = new(0); button.IsEnabled = !Session.Busy;
             button.Background = Brushes.Transparent; button.Padding = new(8, 6, 4, 6); button.MinHeight = 40;
@@ -115,7 +114,7 @@ internal sealed partial class AiPanelWindow
             var restore = commandButtons.FirstOrDefault(b => (string)b.Tag == focusedId);
             if (pinToRefocus != null) pinToRefocus.Focus();
             else if (restore != null) restore.Focus();
-            else search.Focus();
+            else input.Focus();
         }
     }
 
@@ -129,24 +128,29 @@ internal sealed partial class AiPanelWindow
     private void CommandKey(object sender, KeyEventArgs e)
     {
         if (composing || e.Key == Key.ImeProcessed || Keyboard.Modifiers != ModifierKeys.None || Session.Busy) return;
-        var button = (Button)sender; var index = commandButtons.IndexOf(button);
+        var button = (Button)sender;
+        var inSuggestions = suggestions.IsKeyboardFocusWithin;
+        var buttons = inSuggestions ? suggestionButtons : commandButtons;
+        var index = buttons.IndexOf(button);
+        if (index < 0) return;
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             e.Handled = true;
-            if (e.Key == Key.Up && index == 0) { search.Focus(); return; }
+            if (e.Key == Key.Up && (inSuggestions || index == 0)) { input.Focus(); return; }
             var target = e.Key switch
             {
                 Key.Up => index - 1,
-                Key.Down => Math.Min(index + 1, commandButtons.Count - 1),
+                Key.Down => Math.Min(index + 1, buttons.Count - 1),
+                Key.Left when inSuggestions => Math.Max(index - 1, 0),
+                Key.Right when inSuggestions => Math.Min(index + 1, buttons.Count - 1),
                 _ => index
             };
-            commandButtons[target].Focus();
+            buttons[target].Focus();
         }
         else if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            var prompt = preferences.Settings.Prompts.FirstOrDefault(p => p.Id == (string)button.Tag);
-            if (prompt != null) _ = SubmitAsync(prompt.Instruction, prompt.Id);
+            if (!e.IsRepeat) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
     }
 }

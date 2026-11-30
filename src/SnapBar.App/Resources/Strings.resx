@@ -1167,13 +1167,13 @@ Results appear here after running.</value>
     <value>The original selection is no longer valid. You can still copy the original.</value>
   </data>
   <data name="AiPanelWindow_050" xml:space="preserve">
-    <value>The original selection is no longer valid. Copy the result and paste it yourself.</value>
+    <value>The original selection is no longer valid.</value>
   </data>
   <data name="AiPanelWindow_051" xml:space="preserve">
     <value>Direct replacement is unavailable here. Copy the original.</value>
   </data>
   <data name="AiPanelWindow_052" xml:space="preserve">
-    <value>Direct replacement is unavailable here. Copy the result.</value>
+    <value>Direct replacement is unavailable here.</value>
   </data>
   <data name="AiPanelWindow_053" xml:space="preserve">
     <value>Text is sent only after you choose a command.</value>
@@ -2921,7 +2921,7 @@ Its enabled state will be preserved.</value>
   <data name="AiPanel_RemovedLegend" xml:space="preserve"><value>Strikethrough: removed or replaced</value></data>
   <data name="AiPanel_AddedLegend" xml:space="preserve"><value>Underline: added or replaced</value></data>
   <data name="AiPanel_ResizeReader" xml:space="preserve"><value>Resize comparison panes (drag or use arrow keys)</value></data>
-  <data name="AiPanel_RewriteSource" xml:space="preserve"><value>Rewrite source: </value></data>
+  <data name="AiPanel_RewriteSource" xml:space="preserve"><value>Next rewrite</value></data>
   <data name="AiPanel_ViewAll" xml:space="preserve"><value>All</value></data>
   <data name="AiPanel_ViewPinned" xml:space="preserve"><value>Pinned</value></data>
   <data name="AiPanel_ViewRecent" xml:space="preserve"><value>Recent</value></data>
@@ -3099,8 +3099,11 @@ Its enabled state will be preserved.</value>
   <data name="AiPanel_SearchCommands" xml:space="preserve"><value>Search commands</value></data>
   <data name="AiPanel_CustomRewriteTitle" xml:space="preserve"><value>Custom rewrite</value></data>
   <data name="AiPanel_CustomRewriteKeys" xml:space="preserve"><value>Enter to run · Shift+Enter for a new line</value></data>
-  <data name="AiPanel_RunRewrite" xml:space="preserve"><value>Run rewrite</value></data>
+  <data name="AiPanel_RunRewrite" xml:space="preserve"><value>Rewrite</value></data>
   <data name="AiPanel_OriginalOptions" xml:space="preserve"><value>Original text options</value></data>
   <data name="AiPanel_CopyResultKeys" xml:space="preserve"><value>Copy result (Alt+R)</value></data>
-  <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>Enter a custom rewrite instruction…</value></data>
+  <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>Enter a rewrite request or search commands…</value></data>
+  <data name="AiPanel_NoMatchingCommands" xml:space="preserve"><value>No matching commands</value></data>
+  <data name="AiPanel_CloseLibrary" xml:space="preserve"><value>Close library</value></data>
+  <data name="AiPanel_AllCommands" xml:space="preserve"><value>All commands…</value></data>
 </root>

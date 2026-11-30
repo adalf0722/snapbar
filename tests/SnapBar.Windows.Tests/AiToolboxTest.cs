@@ -45,7 +45,7 @@ internal static class AiToolboxTest
                 panel.UpdateLayout();
             }
             AiPanelTest.SelectMenuItem(panel, "AiShowCommands");
-            var search = Children<TextBox>(panel).Single(box => AutomationProperties.GetAutomationId(box) == "AiCommandSearch");
+            var search = panel.CommandInput;
             var commands = Commands();
             var commandArea = Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == "AiCommandArea");
             var readerArea = Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == "AiReaderArea");

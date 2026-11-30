@@ -50,7 +50,8 @@ public sealed partial class SelectionController
             aiWindow?.Close();
             if (!Current(current, ticket)) return;
             AiPanelWindow? window = null;
-            window = new(current, aiPreferences, text => ApplyAiResultAsync(window!, current, ticket, text), aiClient);
+            window = new(current, aiPreferences, text => ApplyAiResultAsync(window!, current, ticket, text), aiClient,
+                showInitialCommands: !direct && prompt == null);
             aiWindow = window;
             window.Closed += (_, _) =>
             {

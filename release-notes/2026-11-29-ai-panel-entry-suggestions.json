@@ -1,0 +1,21 @@
+{
+  "title": "打開 AI 改寫就看到可用指令",
+  "summary": "從選字動作列開啟「AI 改寫」時，輸入框下方會顯示最多三個釘選指令與「全部指令」。",
+  "highlights": [
+    "可直接點選釘選指令，或在同一個輸入框搜尋整個指令庫、輸入自訂要求。",
+    "找不到相符指令時仍可執行自訂改寫。開始執行後收起短清單，留出閱讀空間。",
+    "動作列的釘選選單仍可瀏覽已釘選的所有指令。"
+  ],
+  "usage": "設定 AI 服務後，選取文字並點動作列的「AI 改寫」。直接點選指令，或打字後按向下鍵選擇相符指令。輸入自訂要求後可按 Enter 執行。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "See commands when you open AI rewrite",
+    "summary": "Open AI rewrite from the selection toolbar to see up to three pinned commands and All commands beneath the input.",
+    "highlights": [
+      "Click a pinned command, search the entire library, or enter a custom request in the same field.",
+      "You can still run a custom rewrite when there are no matches. The short list closes when a rewrite starts.",
+      "The selection toolbar menu still shows all pinned commands."
+    ],
+    "usage": "Configure an AI service, select text, and click AI rewrite on the selection toolbar. Pick a command, or type and press Down to select a match. Press Enter in the input to run a custom request."
+  }
+}

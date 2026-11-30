@@ -10,6 +10,32 @@
 
 修正後 Core 768、AiPanel 331、UiaReadiness 2、UiaDeepTree 2 項通過。整合跑中的原生剪貼簿測試因視窗未取得前景而停止，啟用測試視窗後單獨重跑 11 項通過。一般 Chrome 測試分頁以背景初始化的開發版重跑，首次與第二次都通過選取驗證並開啟面板。使用者也確認重開機後第一次選字並點擊「AI 改寫」，面板正常開啟。桌面記錄位於 `artifacts/checks/desktop/20261129T232908917Z-5364326e6fb549839b18dd52711309f9/`。
 
+## 2026-11-29 AI 指令改為固定橫列
+
+從選字動作列手動開啟 AI 改寫時，輸入框下方以 36 DIP 的橫列顯示最多三個釘選指令，右側保留「全部指令」。搜尋相符項目與零筆提示沿用同一列。Esc 回到釘選列並保留草稿。保留從動作列直接執行釘選的流程。
+
+桌面 AiPanel 327、Language 69、OcrActions 91 項通過。驗證包含鍵盤左右切換、搜尋與 Esc 前後原文位置、零筆提示與執行入口、複製結果位置。首屏截圖位於 `artifacts/ai-panel/toolbar-entry-command-strip.png`，報告位於 `artifacts/checks/desktop/20261129T133045249Z-e317eb315bbf487688b0aa7d56d3f245/report.json`。首次使用者盲測尚未進行。
+
+## 2026-11-29 從選字動作列開啟 AI 指令短清單
+
+手動點「AI 改寫」時，輸入框取得焦點，原文上方顯示最多三個依釘選順序排列的指令及「全部指令」。短清單獨立占一區，原文與結果維持可讀。從動作列直接選擇釘選指令時，面板顯示該指令的執行進度和結果；從統一輸入框搜尋時，零筆結果會有明確提示，也能送出自訂要求。
+
+桌面 AiPanel 326 項與 Language 69 項通過，包含手動開啟後的輸入焦點、釘選順序、未自動送出、動作列直接執行釘選、零結果仍可送出及清單與閱讀區不重疊。報告位於 `artifacts/checks/desktop/20261129T131446955Z-a715b0909af94cfdb46ae7f9bfe434cd/report.json`，首屏截圖位於 `artifacts/ai-panel/toolbar-entry-suggestions.png`。首次使用者盲測尚未進行。
+
+OcrActions 第一次執行時測試視窗未取得前景焦點，單獨重跑並切到測試視窗後 91 項通過。報告位於 `artifacts/checks/desktop/20261129T131641508Z-67231e6c1b5d411e8efb45fa0672d3dd/report.json`。
+
+## 2026-11-29 合併改寫輸入與指令搜尋
+
+AI 改寫與指令庫共用視窗上方的輸入框。輸入有相符項目時，候選出現在「下次改寫」和複製列下方。從輸入框按 Enter 送出自訂文字，按向下鍵進入候選後再按 Enter，則執行已儲存的指令。精確相符也需要使用者選取候選。已儲存指令會保留欄中的草稿，Esc 可收起候選。指令庫開啟時沿用同一欄篩選。
+
+替身 AI 服務確認「摘要」可分別送出自訂文字或對應的已儲存指令，長句無相符時仍可送出。另覆蓋中文組字 Enter、候選收合、活躍草稿及候選不遮住來源與複製操作。桌面 AiPanel 326、Language 69、OcrActions 91 項通過。報告位於 `artifacts/checks/desktop/20261129T130210255Z-4d9669e6c38141d1ae9619c40df2ce3b/report.json`。首次使用者與雙欄版本的對照盲測仍待進行。
+
+## 2026-11-29 第一輪結果後選來源與複製
+
+「下次改寫」選單位於自訂輸入框下方，選擇會套用到自訂改寫與指令庫。使用者在請求進行中輸入新草稿時，選單明確標示草稿原本的來源版本，即使畫面已顯示更新的結果。複製與替換放在視窗上方的共用操作列。來源無法寫入或選取失效時，複製按鈕旁顯示對應原因。
+
+以替身 AI 服務驗證選擇原文後，指令庫確實收到原文，切回結果後，自訂改寫確實收到第一版。桌面測試也比對指令庫開合前後的複製按鈕座標，位移為零。AiPanel 317、Language 69、OcrActions 91 項通過。報告位於 `artifacts/checks/desktop/20261129T124448892Z-49e2558d1317418284576e05cab9aff1/report.json`。首次使用者盲測與實際游標動線量測仍待執行。
+
 ## 2026-11-29 AI 指令庫的釘選狀態
 
 指令庫以切換按鈕呈現圖釘。已釘選時顯示藍色底與外框，操作後在清單下方顯示指令名稱及釘選結果。重排後保留原指令圖釘的鍵盤焦點。桌面測試逐項取消到零，確認圖釘狀態與重新載入的設定一致。另重驗懸停選單的滾輪操作，指標仍在選單內時保持開啟。
@@ -1430,3 +1456,9 @@ OCR 失敗確認為過時測試：詞典來源與釋義已由 `FlowDocumentScrol
 新增回歸案例實際開啟每個隨附自訂動作的右鍵與「⋯」選單，執行選單排版並確認六個指令與分隔線皆可顯示。修復前報告 `artifacts/checks/desktop/20261128T115229570Z-db500e8440b844cf86467486bf2dfeb6/report.json` 以同一個樣式例外失敗。修復將分隔線的 Style 明確設為 null，避免套用選單的 MenuItem 容器樣式。
 
 修復後報告 `artifacts/checks/desktop/20261128T115259214Z-2bbb6bfcddb340d7a58be84c3366ce28/report.json` 成功：Layout 293、Appearance 286、Language 69、Keyboard 26，加 Preflight 1，共 675 項通過；建置與 Core 763 通過。重新啟動修正版後，以原生滑鼠實際開啟並關閉「搜尋 Gmail」的右鍵與「⋯」選單，六個指令及分隔線正常呈現，程式持續執行；未變更動作設定。保留動作列設定頁供使用者試用。
+
+### 2026-11-30 AI 改寫對照區按鈕
+
+原文複製改為直接點擊圖示，成功時短暫顯示勾號。「標示差異」提供固定標籤和選取外觀，可由 UI Automation 切換。指令詳情改用版本資訊旁的圖示。兩欄欄頭與正文起點對齊，窄窗保留至少 100 DIP 的結果閱讀高度。已檢視 `artifacts/ai-panel/reading-first-result.png`、`reading-polished-stacked.png` 和 `reading-differences.png`。
+
+Release 建置、Core 768、桌面預檢 1 和 AiPanel 331 項通過，報告為 `artifacts/checks/desktop/20261130T121157141Z-8cf46a5dd41040d9a6cda525c443b823/report.json`。同一來源的 Language 69 與 OcrActions 91 項通過，見 `artifacts/checks/desktop/20261130T120950063Z-f002d60c2a654cca9d92920fe6662d37/report.json`。該次 AiPanel 在最初原生選字未顯示工具列時停止，後續標準套件重跑通過。完整桌面 Release、第三方應用與實體混合 DPI 尚未驗證。

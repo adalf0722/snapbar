@@ -24,19 +24,14 @@ internal static class AiClipboardTest
 
     internal static async Task<bool> CopyExactAsync(Window panel, string buttonId, string expected)
     {
-        var button = buttonId == "AiCopyOriginal" ? null
-            : Children<Button>(panel).Single(b => AutomationProperties.GetAutomationId(b) == buttonId);
+        var button = Children<Button>(panel).Single(b => AutomationProperties.GetAutomationId(b) == buttonId);
         var deadline = Stopwatch.StartNew();
         var attempts = 0;
         do
         {
             attempts++;
-            if (button == null) AiPanelTest.SelectMenuItem(panel, buttonId, "AiOriginalMore");
-            else
-            {
-                if (!button.IsVisible || !button.IsEnabled) return false;
-                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            }
+            if (!button.IsVisible || !button.IsEnabled) return false;
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             // Retry the actual UI action only when the application reports busy.
             // A successful copy with incorrect content must never be retried.
             var labels = Children<TextBlock>(panel).Select(t => t.Text).ToArray();

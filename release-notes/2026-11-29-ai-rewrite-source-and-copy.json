@@ -1,0 +1,21 @@
+{
+  "title": "下次改寫來源更清楚，複製結果固定在上方",
+  "summary": "第一輪結果出現後，可在輸入框下方選擇用原文或結果寫下一版。開合指令庫時，複製按鈕仍在原位。",
+  "highlights": [
+    "用「下次改寫」選擇原文或目前版本，選擇會套用到自訂改寫和指令庫。",
+    "「複製結果」固定在輸入框下方右側，支援 Alt+R。",
+    "同一個輸入框可搜尋指令或輸入自訂要求。按 Enter 執行自訂改寫，或按向下鍵選擇相符指令。"
+  ],
+  "usage": "設定 AI 服務後，在「AI 改寫」執行一次指令。從「下次改寫」選來源，再執行下一個指令或複製結果。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "Choose the next rewrite source and find Copy result in one place",
+    "summary": "After the first result, choose the original or the result for the next rewrite. Copy result stays in place when the command library opens or closes.",
+    "highlights": [
+      "Use Next rewrite to choose the original or current version for custom rewrites and library commands.",
+      "Copy result stays below the input on the right and supports Alt+R.",
+      "Use one field to search commands and enter custom requests. Press Enter to run the custom rewrite, or Down to select a matching command."
+    ],
+    "usage": "Configure an AI service and run a command in AI rewrite. Choose a source under Next rewrite, then run another command or copy the result."
+  }
+}

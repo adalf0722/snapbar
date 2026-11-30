@@ -1,0 +1,19 @@
+{
+  "title": "AI 改寫的指令縮成一行",
+  "summary": "從選字動作列開啟 AI 改寫後，輸入框下方只用一行顯示可用指令，讓原文有更多閱讀空間。",
+  "highlights": [
+    "最多三個釘選指令排在同一列，右側的「全部指令」可開啟完整指令庫。",
+    "搜尋結果與沒有相符指令的提示都使用同一列，切換時不會推動閱讀區。"
+  ],
+  "usage": "設定 AI 服務後，選取文字並點「AI 改寫」。可直接點選指令，也可打字搜尋後按向下鍵進入指令列，再用左右鍵選擇。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "AI rewrite commands now fit on one row",
+    "summary": "Open AI rewrite from the selection toolbar to see available commands in a compact row under the input, leaving more space for the original text.",
+    "highlights": [
+      "Up to three pinned commands appear in one row. All commands on the right opens the full library.",
+      "Matches and the no-match message use the same row, keeping the reading area in place."
+    ],
+    "usage": "Configure an AI service, select text, and open AI rewrite. Click a command, or type to search, press Down to enter the row, and use the arrow keys to choose."
+  }
+}

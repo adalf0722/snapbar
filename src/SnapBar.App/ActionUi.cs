@@ -30,6 +30,9 @@ internal static class ActionUi
     private static readonly Dictionary<string, string> Paths = new()
     {
         ["copy"] = "M8,8 L20,8 20,21 8,21 Z M16,8 L16,3 3,3 3,16 8,16",
+        ["check"] = "M4,12 L9,17 20,6",
+        ["info"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,11 V17 M12,7 V7.2",
+        ["text-difference"] = "M3,6 H11 M3,12 H10 M3,18 H10 M15,6 H21 M18,3 V9 M15,17 H21",
         ["cut"] = "M8,8 L21,21 M8,16 L21,3 M9,6 A3,3 0 1 1 3,6 A3,3 0 1 1 9,6 M9,18 A3,3 0 1 1 3,18 A3,3 0 1 1 9,18",
         ["paste"] = "M9,4 L4,4 4,21 20,21 20,4 15,4 M9,2 L15,2 15,7 9,7 Z",
         ["search"] = "M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L22,22",

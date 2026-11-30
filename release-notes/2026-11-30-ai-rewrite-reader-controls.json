@@ -1,0 +1,19 @@
+{
+  "title": "AI 改寫的對照操作更清楚",
+  "summary": "原文和結果的欄頭對齊，複製、差異切換與指令資訊更容易辨認。",
+  "highlights": [
+    "一按複製原文，成功時圖示會短暫變成勾號。",
+    "「標示差異」有清楚的開啟狀態，指令詳情可從版本資訊旁的圖示開啟。"
+  ],
+  "usage": "選取文字後開啟 AI 改寫，即可從原文右上角複製文字。設定 AI 服務並產生結果後，按「標示差異」對照變更，或按版本旁的資訊圖示查看指令。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "Clearer controls for comparing AI rewrites",
+    "summary": "Aligned headers make the copy, comparison, and instruction controls easier to find.",
+    "highlights": [
+      "Copy the original in one click and look for the brief checkmark confirmation.",
+      "Show differences has a visible active state, and instruction details sit beside the version information."
+    ],
+    "usage": "Open AI rewrite for selected text to copy the original from its header. After configuring an AI service and generating a result, select Show differences or open the information icon beside the version."
+  }
+}

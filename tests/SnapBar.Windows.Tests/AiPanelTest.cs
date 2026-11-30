@@ -164,6 +164,58 @@ internal static class AiPanelTest
                     && panel.CommandInput.TranslatePoint(new Point(0, panel.CommandInput.ActualHeight), panel).Y < originalPane.TranslatePoint(new Point(), panel).Y,
                     "AI custom rewrite starts as a single row above the original");
                 Snapshot(panel, "original.png");
+                void Press(UIElement target, Key key) => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(panel), 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                string? deliveredInstruction = null;
+                client.Handler = (_, instruction, _) =>
+                {
+                    deliveredInstruction = instruction;
+                    return Task.FromResult(new AiTextResult(false, Status: "authentication"));
+                };
+                panel.CommandInput.Focus();
+                panel.CommandInput.Text = "摘要";
+                panel.CommandInput.CaretIndex = panel.CommandInput.Text.Length;
+                panel.UpdateLayout();
+                Check(Pane("AiCommandSuggestions").IsVisible && panel.CommandInput.IsKeyboardFocused
+                    && !Button(panel, "AiSuggested_summary").IsKeyboardFocused && client.Calls == 0,
+                    "AI unified input shows an exact match without auto-selecting or sending it");
+                Snapshot(panel, "matching-commands.png");
+                Press(panel.CommandInput, Key.Enter);
+                Check(deliveredInstruction == "摘要" && client.Calls == 1, "AI Enter in the unified input submits the exact custom text");
+                Press(panel.CommandInput, Key.Down);
+                var suggestedSummary = Button(panel, "AiSuggested_summary");
+                Check(suggestedSummary.IsKeyboardFocused, "AI Down puts keyboard focus on the matching saved command");
+                panel.UpdateLayout();
+                var suggestions = Pane("AiCommandSuggestions");
+                var originalPosition = originalPane.TranslatePoint(new Point(), panel);
+                var libraryButton = Button(panel, "AiSuggestedLibrary");
+                var libraryPosition = libraryButton.TranslatePoint(new Point(), panel);
+                Press(suggestedSummary, Key.Right);
+                Check(libraryButton.IsKeyboardFocused, "AI Right navigates from a matching command to the library");
+                Press(libraryButton, Key.Left);
+                Press(suggestedSummary, Key.Enter);
+                Check(deliveredInstruction == preferences.Settings.Prompts.Single(prompt => prompt.Id == "summary").Instruction
+                    && client.Calls == 2 && panel.CommandInput.Text == "摘要", "AI Enter on a focused suggestion runs the saved command and preserves the draft");
+                panel.CommandInput.CaretIndex = panel.CommandInput.Text.Length;
+                Press(panel.CommandInput, Key.Down);
+                Press(Button(panel, "AiSuggested_summary"), Key.Escape);
+                panel.UpdateLayout();
+                Check(suggestions.IsVisible && suggestions.ActualHeight == 36 && panel.CommandInput.IsKeyboardFocused
+                    && panel.CommandInput.Text == "摘要" && Button(panel, "AiSuggested_improve").IsVisible
+                    && originalPane.TranslatePoint(new Point(), panel) == originalPosition,
+                    "AI Escape restores the pinned row without clearing the draft or moving the original");
+                const string longQuery = "摘要成三點，保留所有數字";
+                panel.CommandInput.Text = longQuery;
+                var noMatch = Children<TextBlock>(panel).Single(t => AutomationProperties.GetAutomationId(t) == "AiSuggestionsNoMatch");
+                panel.UpdateLayout();
+                Check(suggestions.IsVisible && noMatch.IsVisible && libraryButton.IsVisible && Button(panel, "AiDirectCommand").IsEnabled
+                    && originalPane.TranslatePoint(new Point(), panel) == originalPosition
+                    && libraryButton.TranslatePoint(new Point(), panel) == libraryPosition,
+                    "AI shows zero matches while keeping the library and custom rewrite available");
+                Press(panel.CommandInput, Key.Enter);
+                Check(deliveredInstruction == longQuery && client.Calls == 3,
+                    "AI unmatched text still submits as a custom request");
+                panel.CommandInput.Clear();
                 var service = OpenMenuItem(panel, "AiServiceSettings");
                 Check(AutomationProperties.GetHelpText(service).Contains(UiNames.Provider(compatible))
                     && AutomationProperties.GetHelpText(service).Contains("fixture-model"),
@@ -199,10 +251,11 @@ internal static class AiPanelTest
                 Check(pinTool.Opacity == 1 && pinTool.Focus() && pinTool.IsKeyboardFocused,
                     "AI row management is revealed by keyboard focus and remains reachable");
                 var category = (ComboBox)Children<Expander>(panel).Single().Content;
-                var search = Children<TextBox>(panel).Single(box => AutomationProperties.GetAutomationId(box) == "AiCommandSearch");
+                var search = panel.CommandInput;
                 category.SelectedItem = "寫作"; search.Text = "translate";
                 Check(Children<Button>(panel).Any(b => AutomationProperties.GetAutomationId(b) == "AiPrompt_translate-en"), "AI search ignores current browsing category");
                 panel.CommandInput.Focus();
+                var callsBeforeIme = client.Calls;
                 var initialInputY = panel.CommandInput.TranslatePoint(new Point(), panel).Y;
                 var initialInputHeight = panel.CommandInput.ActualHeight;
                 panel.CommandInput.Text = string.Join("\n", Enumerable.Repeat("Multiline instruction", 8)); panel.UpdateLayout();
@@ -213,8 +266,9 @@ internal static class AiPanelTest
                 var composition = new TextComposition(InputManager.Current, panel.CommandInput, "測"); panel.CommandInput.Text = "composition fixture";
                 panel.CommandInput.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition) { RoutedEvent = TextCompositionManager.PreviewTextInputStartEvent });
                 panel.CommandInput.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(panel), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-                Check(client.Calls == 0 && !panel.Session.Busy, "AI IME composition confirmation Enter never submits a request");
+                Check(client.Calls == callsBeforeIme && !panel.Session.Busy, "AI IME composition confirmation Enter never submits a request");
                 panel.CommandInput.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition) { RoutedEvent = TextCompositionManager.PreviewTextInputEvent }); panel.CommandInput.Clear();
+                category.SelectedItem = "全部分類";
                 var firstResult = new TaskCompletionSource<AiTextResult>(TaskCreationOptions.RunContinuationsAsynchronously);
                 client.Handler = (_, _, _) => firstResult.Task;
                 Button(panel, "AiPrompt_translate-en").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -223,8 +277,8 @@ internal static class AiPanelTest
                 firstResult.SetResult(new(true, "A clearer English version."));
                 var firstResultDeadline = DateTime.UtcNow.AddSeconds(3);
                 while (panel.Session.Busy && DateTime.UtcNow < firstResultDeadline) await Task.Delay(10);
-                Check(panel.Session.Current?.Text == "A clearer English version." && search.Text == "translate"
-                    && panel.Session.BasisId == panel.Session.Current.Id, "AI quick command preserves the library search and prepares continuation");
+                Check(panel.Session.Current?.Text == "A clearer English version." && search.Text.Length == 0
+                    && panel.Session.BasisId == panel.Session.Current.Id, "AI saved command prepares continuation from the result when there is no draft");
                 panel.UpdateLayout();
                 Check(Math.Abs(panel.CommandInput.TranslatePoint(new Point(), panel).Y - initialInputY) < 1,
                     "AI input position stays fixed when continuation controls appear");
@@ -266,7 +320,17 @@ internal static class AiPanelTest
                 while (!Children<TextBlock>(panel).Any(t => t.Text == UiText.Get("AiPanelWindow_067")) && DateTime.UtcNow < copyDeadline)
                     await Task.Delay(10);
                 Check(await AiClipboardTest.ReadExactAsync("A clearer English version.", "Alt+R"), "AI Alt+R copies the exact result from the custom editor");
-                string? seenSource = null; client.Handler = (source, _, _) => { seenSource = source; return Task.FromResult(new AiTextResult(true, "Clear English.")); };
+                var sourcePicker = Children<ComboBox>(panel).Single(box => AutomationProperties.GetAutomationId(box) == "AiRewriteSource");
+                Check(sourcePicker.IsVisible && sourcePicker.Items.Count == 2 && sourcePicker.SelectedIndex == 1
+                    && Equals(sourcePicker.ToolTip, "第 1 版 · 翻成英文"), "AI next-rewrite selector names the original and translated version and defaults to that result");
+                sourcePicker.SelectedIndex = 0;
+                string? seenSource = null;
+                client.Handler = (source, _, _) => { seenSource = source; return Task.FromResult(new AiTextResult(false, Status: "authentication")); };
+                Button(panel, "AiPrompt_translate-en").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(seenSource == snapshot.Text && panel.Session.BasisId == null && panel.Session.Current?.Id == 1,
+                    "AI next-rewrite selector sends the original to a library command without replacing the displayed result");
+                sourcePicker.SelectedIndex = 1;
+                client.Handler = (source, _, _) => { seenSource = source; return Task.FromResult(new AiTextResult(true, "Clear English.")); };
                 panel.CommandInput.Text = "再短一點"; await panel.SubmitAsync(panel.CommandInput.Text);
                 Check(seenSource == "A clearer English version." && panel.Session.Current?.BasisLabel == "第 1 版", "AI next rewrite uses prior result rather than original");
                 Check(Text("AiExecutionLabel").Text == "· 自訂指令" && Button(panel, "AiPreviousVersion").IsVisible,
@@ -282,6 +346,8 @@ internal static class AiPanelTest
                 delayed.SetResult(new(true, "third result")); await pending;
                 Check(panel.CommandInput.Text == "new draft" && panel.Session.BasisLabel == "第 2 版" && originalPane.IsVisible && resultPane.IsVisible,
                     "AI completion preserves new draft and rewrite basis while showing both texts");
+                Check(sourcePicker.Items.Count == 3 && Equals(sourcePicker.ToolTip, "第 2 版 · 自訂指令"),
+                    "AI source picker identifies the retained draft basis when a newer result is displayed");
                 var versions = panel.Session.Versions.Count; client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(false, Status: "authentication"));
                 await panel.SubmitAsync("failure"); Check(panel.Session.Versions.Count == versions && panel.Session.Current?.Text == "third result", "AI failure preserves the latest completed result");
                 panel.UpdateLayout();
@@ -305,16 +371,32 @@ internal static class AiPanelTest
                 var hideCommands = Button(panel, "AiToggleCommands");
                 var more = Button(panel, "AiPanelMore");
                 var readerWidth = readerArea.ActualWidth;
+                var copyButton = Button(panel, "AiCopy");
+                var copyPosition = copyButton.TranslatePoint(new Point(), panel);
                 Check(commandArea.IsAncestorOf(hideCommands) && hideCommands.IsVisible,
                     "AI collapse control belongs to the visible command pane");
                 hideCommands.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); panel.UpdateLayout();
+                Check(copyButton.TranslatePoint(new Point(), panel) == copyPosition,
+                    "AI copy result has the same window position with the library open or closed");
                 Check(!commandArea.IsVisible && readerArea.ActualWidth > readerWidth + 260
                     && originalPane.IsVisible && resultPane.IsVisible && panel.CommandInput.Text == "new draft" && panel.Session.Current?.Text == "third result",
                     "AI hiding commands expands comparison while preserving draft and history"); Snapshot(panel, "comparison-collapsed.png");
                 Check(more.IsVisible && more.IsKeyboardFocused, "AI closing the library restores focus to More actions");
+                panel.CommandInput.Focus();
+                panel.CommandInput.Text = "摘要";
+                panel.UpdateLayout();
+                var candidatePane = Pane("AiCommandSuggestions");
+                Check(candidatePane.IsVisible && candidatePane.TranslatePoint(new Point(), panel).Y
+                    >= panel.CommandInput.TranslatePoint(new Point(0, panel.CommandInput.ActualHeight), panel).Y
+                    && candidatePane.TranslatePoint(new Point(0, candidatePane.ActualHeight), panel).Y
+                    <= copyButton.TranslatePoint(new Point(), panel).Y
+                    && copyButton.TranslatePoint(new Point(), panel) == copyPosition,
+                    "AI matching commands stay directly under the input without moving or covering output actions");
+                Snapshot(panel, "matching-commands-with-result.png");
+                panel.CommandInput.Text = "new draft";
                 SelectMenuItem(panel, "AiShowCommands");
-                Check(commandArea.IsVisible && search.IsKeyboardFocused && search.Text == "translate",
-                    "AI reopening the library restores the independent search");
+                Check(commandArea.IsVisible && search.IsKeyboardFocused && search.Text == "new draft",
+                    "AI reopening the library keeps the shared draft and focuses the unified input");
                 panel.CommandInput.Focus();
                 Check(panel.CommandInput.IsKeyboardFocused && panel.CommandInput.Text == "new draft", "AI reopening the custom editor restores its draft");
                 client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(true, "third result"));
@@ -339,7 +421,8 @@ internal static class AiPanelTest
                 Check(panel.Session.Current?.Text == "third result" && !panel.TargetValid, "AI invalidated target rejects a client completion that ignored cancellation");
                 Check(await AiClipboardTest.CopyExactAsync(panel, "AiCopyOriginal", snapshot.Text), "AI invalidated source still offers exact original copying");
                 Check(await AiClipboardTest.CopyExactAsync(panel, "AiCopy", "third result"), "AI result copy stays independent from original reading and copying");
-                Check(Text("AiSourceStatus").Text.Contains("複製結果"), "AI invalidated result status matches its copy action");
+                Check(Text("AiSourceStatus").Text == "原選取已失效。" && Button(panel, "AiCopy").IsEnabled,
+                    "AI invalidated selection shows a concise status beside its available copy action");
                 var settingsDialog = new AiSettingsWindow(preferences) { Owner = panel }; settingsDialog.Show(); settingsDialog.Activate();
                 var settingsHandle = new WindowInteropHelper(settingsDialog).Handle; Native.SetForegroundWindow(settingsHandle);
                 Console.WriteLine("WAITING: activate SnapBar · AI 設定 if necessary (up to 60 seconds)");
@@ -480,7 +563,8 @@ internal static class AiPanelTest
                 panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("Pinned AI click did not open the panel");
                 Check(client.Calls == callsBeforeClick + 1
                     && shortcutInstruction == extraPins[^1].Instruction
-                    && panel.Session.Current?.Text == "Direct AI fixture result" && value.Current.Value == before,
+                    && panel.Session.Current?.Text == "Direct AI fixture result" && value.Current.Value == before
+                    && !Pane("AiCommandSuggestions").IsVisible,
                     "AI flyout click runs exactly the selected pin and leaves the original unchanged");
                 panel.Close(); panel = null; await ForegroundFixture(); element.SetFocus();
                 await controller.CaptureAsync(false, 0, 0);
@@ -529,8 +613,14 @@ internal static class AiPanelTest
                 while (controller.ActiveAiWindow == null && DateTime.UtcNow < manualDeadline) await Task.Delay(20);
                 panel = controller.ActiveAiWindow ?? throw new InvalidOperationException("AI panel did not open");
                 Check(client.Calls == callsBeforePanel && panel.Session.Current == null
-                    && !Children<Button>(panel).Any(button => AutomationProperties.GetAutomationId(button).StartsWith("AiQuick_", StringComparison.Ordinal)),
-                    "AI main button opens the custom panel without executing or repeating the pinned row");
+                    && Pane("AiCommandSuggestions").IsVisible && Pane("AiCommandSuggestions").ActualHeight == 36
+                    && !Pane("AiCommandArea").IsVisible
+                    && Children<Button>(panel).Where(button => button.IsVisible)
+                        .Select(AutomationProperties.GetAutomationId).Where(id => id.StartsWith("AiSuggested_", StringComparison.Ordinal))
+                        .SequenceEqual(preferences.Settings.PinnedIds.Take(3).Select(id => "AiSuggested_" + id))
+                    && Button(panel, "AiSuggestedLibrary").IsVisible && panel.CommandInput.IsKeyboardFocused,
+                    "AI main button opens one row of pinned commands with input focus and no automatic execution");
+                Snapshot(panel, "toolbar-entry-command-strip.png");
                 async Task ForegroundPanel()
                 {
                     panel.Activate(); Console.WriteLine("WAITING: activate SnapBar · AI 改寫 if necessary (up to 60 seconds)"); var until = DateTime.UtcNow.AddSeconds(60);

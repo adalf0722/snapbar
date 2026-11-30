@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -37,6 +39,8 @@ internal static class AiComparisonTest
             Button Button(string id) => Children<Button>(panel).Single(b => AutomationProperties.GetAutomationId(b) == id);
             Border Pane(string id) => Children<Border>(panel).Single(b => AutomationProperties.GetAutomationId(b) == id);
             void Click(string id) { Button(id).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); panel.UpdateLayout(); }
+            var difference = Children<ToggleButton>(panel).Single(b => AutomationProperties.GetAutomationId(b) == "AiToggleDifferences");
+            var differenceToggle = (IToggleProvider)new ToggleButtonAutomationPeer(difference).GetPattern(PatternInterface.Toggle);
             var sourcePane = Pane("AiOriginalPane"); var resultPane = Pane("AiResultPane");
             var initialWidth = sourcePane.ActualWidth;
             var splitter = Children<GridSplitter>(panel).Single();
@@ -57,7 +61,7 @@ internal static class AiComparisonTest
             var resultRect = resultViewer.Document.ContentStart.GetNextInsertionPosition(LogicalDirection.Forward)!.GetCharacterRect(LogicalDirection.Forward);
             check(Math.Abs(sourceViewer.TranslatePoint(sourceRect.TopLeft, panel).Y - resultViewer.TranslatePoint(resultRect.TopLeft, panel).Y) < 1,
                 "AI original and result first text lines align exactly"); snapshot(panel, "reading-polished-wide.png");
-            Click("AiToggleDifferences");
+            differenceToggle.Toggle(); panel.UpdateLayout();
             sourceViewer = Children<FlowDocumentScrollViewer>(sourcePane).Single(); resultViewer = Children<FlowDocumentScrollViewer>(resultPane).Single();
             var removed = sourceViewer.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>()).ToArray();
             var added = resultViewer.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>()).ToArray();
@@ -68,7 +72,7 @@ internal static class AiComparisonTest
             check(await AiClipboardTest.CopyExactAsync(panel, "AiCopy", client.Result), "AI difference mode copies the exact raw result");
             check(await AiClipboardTest.CopyExactAsync(panel, "AiCopyOriginal", source), "AI difference mode copies the exact original");
             snapshot(panel, "reading-differences.png");
-            Click("AiToggleDifferences");
+            differenceToggle.Toggle(); panel.UpdateLayout();
             var grid = (Grid)splitter.Parent;
             grid.ColumnDefinitions[0].Width = new(0.6, GridUnitType.Star); grid.ColumnDefinitions[2].Width = new(0.4, GridUnitType.Star); panel.UpdateLayout();
             splitter.RaiseEvent(new DragCompletedEventArgs(10, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
@@ -82,7 +86,7 @@ internal static class AiComparisonTest
                 "AI vertical divider persists independently from horizontal preferences");
             snapshot(panel, "reading-polished-stacked.png");
             client.Result = new string('長', 12001); await panel.SubmitAsync("Long result", "summary"); panel.UpdateLayout();
-            check(!Button("AiToggleDifferences").IsEnabled && panel.Session.Current?.Text == client.Result,
+            check(!difference.IsEnabled && panel.Session.Current?.Text == client.Result,
                 "AI long outputs keep complete content while bounding difference work");
             panel.InvalidateTarget(); panel.UpdateLayout();
             check(Children<TextBlock>(panel).Count(t => t.Text.Contains("原選取已失效")) == 1 && !Button("AiReplace").IsVisible,
