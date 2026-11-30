@@ -26,8 +26,8 @@ internal sealed partial class AiPanelWindow : Window
     private readonly Func<bool>? localCanApply;
     private readonly TextBox input;
     private readonly FrameworkElement original;
-    private readonly TextBlock hint, count, status, version, execution, rewritePlaceholder, pinFeedback;
-    private readonly Button direct, stop, previous, next, copy, replace, more;
+    private readonly TextBlock hint, count, status, version, execution, rewritePlaceholder, rewriteReadOnlyLabel, pinFeedback;
+    private readonly Button direct, previous, next, copy, replace, more;
     private readonly Button copyOriginal;
     private readonly DispatcherTimer copyOriginalFeedback;
     private readonly MenuItem serviceSettings;
@@ -52,7 +52,6 @@ internal sealed partial class AiPanelWindow : Window
     private readonly GridSplitter readerSplitter;
     private bool? readerSideBySide;
     private bool? readerHasResult;
-    private readonly ProgressBar progress;
     private readonly Grid main;
     private readonly Expander filter;
     private readonly TextBlock deletionText;
@@ -88,13 +87,8 @@ internal sealed partial class AiPanelWindow : Window
         var libraryEntry = MenuCommand("AiPanel_CommandLibrary", "AiShowCommands", ShowCommands);
         serviceSettings = MenuCommand("AiPanel_ServiceSettings", "AiServiceSettings", ShowSettings);
         AttachMenu(more, "AiPanel_More", libraryEntry, serviceSettings);
-        stop = ActionUi.Button(language.Get("AiPanelWindow_004"), Stop);
-        stop.MinHeight = 36;
-        header.Children.Add(stop);
         more.MinHeight = 36;
         header.Children.Add(more);
-        progress = new ProgressBar { Height = 2, IsIndeterminate = true, Visibility = Visibility.Hidden };
-        DockPanel.SetDock(progress, Dock.Top); root.Children.Add(progress);
         main = new Grid(); main.ColumnDefinitions.Add(new() { Width = new(0) }); main.ColumnDefinitions.Add(new() { Width = new(0) }); main.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var rail = new DockPanel();
         var railHeader = new StackPanel(); var heading = new DockPanel();
@@ -124,10 +118,14 @@ internal sealed partial class AiPanelWindow : Window
         var editor = new DockPanel { Margin = new(0, 0, 0, 8) };
         DockPanel.SetDock(header, Dock.Right); editor.Children.Add(header);
         direct = ActionUi.Button(language.Get("AiPanel_RunRewrite"), () => _ = SubmitAsync(input.Text), primary: true);
-        direct.VerticalAlignment = VerticalAlignment.Top; direct.Margin = new(8, 0, 7, 0);
+        direct.VerticalAlignment = VerticalAlignment.Top; direct.Margin = new(0);
         direct.ToolTip = language.Get("AiPanel_CustomRewriteKeys");
         AutomationProperties.SetAutomationId(direct, "AiDirectCommand");
-        DockPanel.SetDock(direct, Dock.Right); editor.Children.Add(direct);
+        rewriteReadOnlyLabel = ActionUi.Text(language.Get("AiPanel_RewriteReadOnly"), 12, ActionUi.Muted);
+        rewriteReadOnlyLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var submitSlot = new Grid { Margin = new(8, 0, 7, 0), VerticalAlignment = VerticalAlignment.Top };
+        submitSlot.Children.Add(direct); submitSlot.Children.Add(rewriteReadOnlyLabel);
+        DockPanel.SetDock(submitSlot, Dock.Right); editor.Children.Add(submitSlot);
         rewritePlaceholder = ActionUi.Text(language.Get("AiPanel_RewritePlaceholder"), 13, ActionUi.Muted);
         rewritePlaceholder.Margin = new(10, 8, 10, 0);
         rewritePlaceholder.VerticalAlignment = VerticalAlignment.Top;
@@ -240,8 +238,8 @@ internal sealed partial class AiPanelWindow : Window
         DockPanel.SetDock(resultTitle, Dock.Top); resultBody.Children.Add(resultTitle);
         var resultHeader = resultMetadata = new DockPanel { Margin = new(4, 0, 4, 0), Height = ReaderHeaderHeight };
         var history = new StackPanel { Orientation = Orientation.Horizontal };
-        previous = QuietButton("‹", () => { Session.MoveHistory(-1); Refresh(); }); previous.ToolTip = language.Get("AiPanelWindow_025");
-        next = QuietButton("›", () => { Session.MoveHistory(1); Refresh(); }); next.ToolTip = language.Get("AiPanelWindow_026");
+        previous = QuietButton("‹", () => MoveRewriteHistory(-1)); previous.ToolTip = language.Get("AiPanelWindow_025");
+        next = QuietButton("›", () => MoveRewriteHistory(1)); next.ToolTip = language.Get("AiPanelWindow_026");
         AutomationProperties.SetAutomationId(previous, "AiPreviousVersion"); AutomationProperties.SetAutomationId(next, "AiNextVersion");
         version = ActionUi.Text("", 12, ActionUi.Muted); history.Children.Add(previous); history.Children.Add(version); history.Children.Add(next);
         DockPanel.SetDock(history, Dock.Left); resultHeader.Children.Add(history);
@@ -291,14 +289,20 @@ internal sealed partial class AiPanelWindow : Window
         suggestions.Child = commandStrip;
         suggestions.Visibility = Visibility.Collapsed;
         AutomationProperties.SetAutomationId(suggestions, "AiCommandSuggestions");
-        DockPanel.SetDock(suggestions, Dock.Top);
-        root.Children.Insert(root.Children.IndexOf(editor) + 1, suggestions);
+        var (rewriteStatusHost, stop, retry) = BuildRewriteStatus();
+        stopRewrite = stop;
+        retryRewrite = retry;
+        root.Children.Insert(root.Children.IndexOf(editor) + 1, rewriteStatusHost);
         root.Children.Add(main); Content = root;
         preferences.Changed += OnPreferencesChanged;
         preferences.UndoChanged += RenderCommands;
         input.TextChanged += (_, _) =>
         {
-            if (!syncing) Session.Draft = input.Text;
+            if (!syncing)
+            {
+                Session.Draft = input.Text;
+                if (!Session.Busy) SetRewriteStatus("");
+            }
             RefreshCustomEditor();
             if (!composing) UpdateCommandQuery(reveal: !syncing && input.IsKeyboardFocusWithin);
         };
@@ -400,7 +404,9 @@ internal sealed partial class AiPanelWindow : Window
     private void RefreshCustomEditor()
     {
         direct.IsEnabled = !Session.Busy && !string.IsNullOrWhiteSpace(input.Text);
-        rewritePlaceholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        direct.Visibility = Session.Busy ? Visibility.Hidden : Visibility.Visible;
+        rewriteReadOnlyLabel.Visibility = Session.Busy ? Visibility.Visible : Visibility.Collapsed;
+        rewritePlaceholder.Visibility = !Session.Busy && input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void LayoutComparison()
@@ -551,16 +557,13 @@ internal sealed partial class AiPanelWindow : Window
         if (closed) return;
         syncing = true; if (input.Text != Session.Draft) { input.Text = Session.Draft; input.CaretIndex = input.Text.Length; } syncing = false;
         RefreshCustomEditor();
-        suggestionItems.IsEnabled = !Session.Busy;
-        suggestionLibrary.IsEnabled = !Session.Busy;
+        RefreshRewriteStatus();
         var hasResult = Session.Current != null;
         RefreshRewriteSource();
         var profile = preferences.SelectedProfile;
         var serviceLabel = language.Get("AiPanel_ServiceSettingsFor", UiNames.ProviderAndModel(profile, language));
         serviceSettings.ToolTip = serviceLabel;
         AutomationProperties.SetHelpText(serviceSettings, serviceLabel);
-        stop.Visibility = Session.Busy ? Visibility.Visible : Visibility.Collapsed;
-        progress.Visibility = Session.Busy ? Visibility.Visible : Visibility.Hidden;
         resultHeading.Text = language.Get("AiPanel_CurrentResult");
         resultMetadata.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
         difference.Visibility = hasResult ? Visibility.Visible : Visibility.Collapsed;
@@ -638,6 +641,14 @@ internal sealed partial class AiPanelWindow : Window
             || choice.VersionId == Session.BasisId) return;
         if (choice.VersionId == null) Session.FromOriginal();
         else if (choice.VersionId == Session.Current?.Id) Session.ContinueCurrent();
+        SetRewriteStatus("");
+        Refresh();
+    }
+
+    private void MoveRewriteHistory(int delta)
+    {
+        Session.MoveHistory(delta);
+        SetRewriteStatus("");
         Refresh();
     }
 
@@ -648,26 +659,33 @@ internal sealed partial class AiPanelWindow : Window
         var savedPrompt = preferences.Settings.Prompts.FirstOrDefault(p => p.Id == promptId);
         var instructionName = savedPrompt == null ? language.Get("AiPanelWindow_055") : QuickCommandName(savedPrompt);
         var profile = preferences.SelectedProfile;
-        if (AiPolicy.ValidateProfile(profile) != null) { hint.Text = language.Get("AiPanelWindow_056"); return; }
+        if (AiPolicy.ValidateProfile(profile) != null) { SetRewriteStatus(language.Get("AiPanelWindow_056")); return; }
         var key = profile.Protocol == AiProtocol.CodexCli ? "" : preferences.Secrets.Get(profile) ?? "";
-        if (profile.Protocol == AiProtocol.Responses && key.Length == 0) { hint.Text = language.Get("AiPanelWindow_057"); return; }
+        if (profile.Protocol == AiProtocol.Responses && key.Length == 0) { SetRewriteStatus(language.Get("AiPanelWindow_057")); return; }
         AiRequestTicket ticket;
-        try { ticket = Session.Begin(instruction); } catch (ArgumentException) { hint.Text = language.Get("AiPanelWindow_058"); return; }
+        try { ticket = Session.Begin(instruction); } catch (ArgumentException) { SetRewriteStatus(language.Get("AiPanelWindow_058")); return; }
         using var cancellation = new CancellationTokenSource(); request = cancellation; var interaction = interactionRevision;
-        runningPromptId = promptId; hint.Text = language.Get("AiPanelWindow_059"); Refresh();
+        runningPromptId = promptId;
+        hint.Text = "";
+        SetRewriteStatus(savedPrompt == null ? language.Get("AiPanel_Rewriting")
+            : language.Get("AiPanel_RunningCommand", UiNames.Prompt(savedPrompt, language)));
+        Refresh();
+        void ReportFailure(string message) =>
+            SetRewriteStatus(message, () => _ = SubmitAsync(instruction, promptId));
         try
         {
             var result = await client.ExecuteAsync(profile, key, ticket.SourceText, ticket.Instruction, cancellation.Token);
             if (closed || cancellation.IsCancellationRequested) return;
-            if (!result.Success) { Session.Cancel(); hint.Text = ErrorMessage(result.Status); return; }
-            if (!Session.Complete(ticket, result.Text, consumeDraft: promptId == null)) { hint.Text = language.Get("AiPanelWindow_060"); return; }
+            if (!result.Success) { ReportFailure(WithPreservedVersion(language.Run(() => AiErrorMessages.Describe(result.Status)))); return; }
+            if (!Session.Complete(ticket, result.Text, consumeDraft: promptId == null))
+            { ReportFailure(WithPreservedVersion(language.Get("AiPanel_NoRewriteResult"))); return; }
             instructionNames[Session.Current!.Id] = instructionName;
             versionPromptIds[Session.Current.Id] = promptId;
             foreach (var id in versionPromptIds.Keys.Where(id => !Session.Versions.Any(v => v.Id == id)).ToArray()) versionPromptIds.Remove(id);
             renderedText = null;
             difference.IsChecked = false;
             foreach (var id in instructionNames.Keys.Where(id => !Session.Versions.Any(v => v.Id == id)).ToArray()) instructionNames.Remove(id);
-            hint.Text = "";
+            SetRewriteStatus("");
             if (promptId != null)
             {
                 var settings = preferences.Settings;
@@ -677,15 +695,43 @@ internal sealed partial class AiPanelWindow : Window
             Refresh();
             if (promptId == null && interaction == interactionRevision && Session.Draft.Length == 0 && HasForeground) input.Focus();
         }
-        catch (OperationCanceledException) { if (!closed && ReferenceEquals(request, cancellation)) hint.Text = language.Get("AiPanelWindow_062"); }
+        catch (OperationCanceledException)
+        { if (!closed && ReferenceEquals(request, cancellation)) ReportFailure(WithPreservedVersion(language.Get("AiPanel_RewriteFailed"))); }
         catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or HttpRequestException or ObjectDisposedException)
-        { if (!closed && ReferenceEquals(request, cancellation) && !cancellation.IsCancellationRequested) hint.Text = language.Get("AiPanelWindow_063"); }
+        { if (!closed && ReferenceEquals(request, cancellation)) ReportFailure(WithPreservedVersion(language.Get("AiPanel_RewriteFailed"))); }
         finally { if (ReferenceEquals(request, cancellation)) { request = null; runningPromptId = null; Session.Cancel(); if (!closed) Refresh(); } }
     }
     private string BasisName(long? id) => id == null ? language.Get("Ai_Original") : language.Get("Ai_Version", id);
-    private string ErrorMessage(string code) => UiText.Join(language.Run(() => AiErrorMessages.Describe(code)), language.Get("AiPanelWindow_064"));
-    private void Stop() { request?.Cancel(); Session.Cancel(); if (!closed) Refresh(); }
-    internal void InvalidateTarget() { targetValid = false; Stop(); if (!closed) { hint.Text = ""; Refresh(); } }
+    private string WithPreservedVersion(string message) =>
+        Session.Current == null ? message : language.Get("AiPanel_RewriteFailureWithPrevious", message);
+    private void Stop(bool showFeedback = false)
+    {
+        var cancellation = request;
+        if (cancellation == null) return;
+        var restoreFocus = showFeedback && stopRewrite.IsKeyboardFocused;
+        request = null;
+        runningPromptId = null;
+        Session.Cancel();
+        cancellation.Cancel();
+        if (closed)
+        {
+            spinnerRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            return;
+        }
+        SetRewriteStatus(showFeedback
+            ? language.Get(Session.Current == null ? "AiPanel_RewriteStopped" : "AiPanelWindow_062") : "");
+        Refresh();
+        if (restoreFocus && HasForeground) input.Focus();
+    }
+    internal void InvalidateTarget()
+    {
+        targetValid = false;
+        Stop();
+        if (closed) return;
+        hint.Text = "";
+        SetRewriteStatus("");
+        Refresh();
+    }
     internal async Task ApplyAsync()
     {
         if (closed || applying || Session.Busy || !targetValid || apply == null || Session.Current == null
@@ -756,6 +802,12 @@ internal sealed partial class AiPanelWindow : Window
     private void WindowKey(object sender, KeyEventArgs e)
     {
         if (composing || e.Key == Key.ImeProcessed) return;
+        if (e.Key == Key.Escape && Session.Busy)
+        {
+            e.Handled = true;
+            Stop(showFeedback: true);
+            return;
+        }
         if (e.Key == Key.Escape && suggestions.IsVisible && !commandArea.IsVisible
             && (showingSuggestionMatches || suggestions.IsKeyboardFocusWithin))
         {
@@ -770,7 +822,6 @@ internal sealed partial class AiPanelWindow : Window
         {
             e.Handled = true;
             if (commandArea.IsVisible) HideCommands();
-            else if (Session.Busy) Stop();
             else Close();
         }
         else if ((e.Key == Key.R || e.Key == Key.System && e.SystemKey == Key.R)

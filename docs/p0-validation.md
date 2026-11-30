@@ -1462,3 +1462,9 @@ OCR 失敗確認為過時測試：詞典來源與釋義已由 `FlowDocumentScrol
 原文複製改為直接點擊圖示，成功時短暫顯示勾號。「標示差異」提供固定標籤和選取外觀，可由 UI Automation 切換。指令詳情改用版本資訊旁的圖示。兩欄欄頭與正文起點對齊，窄窗保留至少 100 DIP 的結果閱讀高度。已檢視 `artifacts/ai-panel/reading-first-result.png`、`reading-polished-stacked.png` 和 `reading-differences.png`。
 
 Release 建置、Core 768、桌面預檢 1 和 AiPanel 331 項通過，報告為 `artifacts/checks/desktop/20261130T121157141Z-8cf46a5dd41040d9a6cda525c443b823/report.json`。同一來源的 Language 69 與 OcrActions 91 項通過，見 `artifacts/checks/desktop/20261130T120950063Z-f002d60c2a654cca9d92920fe6662d37/report.json`。該次 AiPanel 在最初原生選字未顯示工具列時停止，後續標準套件重跑通過。完整桌面 Release、第三方應用與實體混合 DPI 尚未驗證。
+
+### 2026-11-30 AI 改寫執行狀態
+
+執行中以輸入框下方的狀態列顯示正在改寫或指令名稱。該列取代原本的指令橫列，輸入框顯示唯讀，原文與上一版仍可讀取和複製。停止後立即恢復編輯並保留草稿與結果。服務失敗時，同一處顯示原因及「重試」。
+
+Release 建置與桌面預檢通過，AiPanel 334、Language 69、OcrActions 91 項通過，零失敗、零略過。報告為 `artifacts/checks/desktop/20261130T132326601Z-1172681a661a478f86148468aef0460a/report.json`。驗證涵蓋等待時維持閱讀位置與防止重複送出、停止時不等待服務、舊回應不覆蓋後續狀態，以及從原本來源重試。已檢視 `artifacts/ai-panel/rewrite-running.png`、`rewrite-stopped.png`、`rewrite-failed.png`。首次使用者盲測、實體混合 DPI 與完整桌面 Release 尚未驗證。

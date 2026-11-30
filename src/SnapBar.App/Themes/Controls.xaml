@@ -7,6 +7,7 @@
     <SolidColorBrush x:Key="ControlSurface" Color="White" />
     <SolidColorBrush x:Key="ControlInk" Color="#20242C" />
     <SolidColorBrush x:Key="ControlAccent" Color="#3867D6" />
+    <SolidColorBrush x:Key="ControlInputFocus" Color="#3867D6" />
     <SolidColorBrush x:Key="ControlButtonLine" Color="#9AA7B8" />
 
     <Style x:Key="SettingsMenuItem" TargetType="MenuItem">
@@ -346,7 +347,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#A9B3C2" /></Trigger>
-                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ControlAccent}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ControlInputFocus}" /></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

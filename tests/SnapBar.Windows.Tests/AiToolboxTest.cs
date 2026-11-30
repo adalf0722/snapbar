@@ -91,8 +91,10 @@ internal static class AiToolboxTest
             client.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Press(search, Key.Down); Press(commands[0], Key.Enter);
             check(client.Calls == 1 && panel.Session.Busy && Commands().All(b => !b.IsEnabled)
-                && Children<TextBlock>(Button("AiPrompt_summary")).Any(t => t.Text == "處理中…"),
-                "AI toolbox busy execution disables commands and identifies the running tile");
+                && AutomationProperties.GetItemStatus(Button("AiPrompt_summary")).Length > 0
+                && Children<TextBlock>(Button("AiPrompt_summary")).Any(t => t.Text == "摘要")
+                && Children<TextBlock>(panel).Single(t => AutomationProperties.GetAutomationId(t) == "AiRewriteStatusText").Text == "正在執行「摘要」…",
+                "AI toolbox disables execution, keeps the active command's name, and reports progress in the shared status row");
             client.Pending.SetResult(new(true, "Toolbox fixture result"));
             var deadline = DateTime.UtcNow.AddSeconds(3);
             while (panel.Session.Busy && DateTime.UtcNow < deadline) await Task.Delay(10);

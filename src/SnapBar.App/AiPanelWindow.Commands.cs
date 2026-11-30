@@ -52,7 +52,7 @@ internal sealed partial class AiPanelWindow
             var content = new DockPanel();
             var icon = new AiIconPresenter { IconId = AiIconCatalog.ForPrompt(prompt), Width = 16, Height = 16, Margin = new(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(icon, Dock.Left); content.Children.Add(icon);
-            var title = ActionUi.Text(Session.Busy && runningPromptId == prompt.Id ? language.Get("AiPanelWindow_Commands_004") : UiNames.Prompt(prompt, language), 13);
+            var title = ActionUi.Text(UiNames.Prompt(prompt, language), 13);
             title.TextAlignment = TextAlignment.Left; title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.TextWrapping = TextWrapping.NoWrap; title.LineHeight = 18; title.MaxHeight = 24; content.Children.Add(title); button.Content = content;
             AutomationProperties.SetItemStatus(button, active ? language.Get("AiPanel_ActiveCommand") : "");

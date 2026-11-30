@@ -180,6 +180,8 @@ internal static class AiPanelTest
                     && !Button(panel, "AiSuggested_summary").IsKeyboardFocused && client.Calls == 0,
                     "AI unified input shows an exact match without auto-selecting or sending it");
                 Snapshot(panel, "matching-commands.png");
+                var idleOriginalPosition = originalPane.TranslatePoint(new Point(), panel);
+                var idleLibraryPosition = Button(panel, "AiSuggestedLibrary").TranslatePoint(new Point(), panel);
                 Press(panel.CommandInput, Key.Enter);
                 Check(deliveredInstruction == "摘要" && client.Calls == 1, "AI Enter in the unified input submits the exact custom text");
                 Press(panel.CommandInput, Key.Down);
@@ -189,7 +191,6 @@ internal static class AiPanelTest
                 var suggestions = Pane("AiCommandSuggestions");
                 var originalPosition = originalPane.TranslatePoint(new Point(), panel);
                 var libraryButton = Button(panel, "AiSuggestedLibrary");
-                var libraryPosition = libraryButton.TranslatePoint(new Point(), panel);
                 Press(suggestedSummary, Key.Right);
                 Check(libraryButton.IsKeyboardFocused, "AI Right navigates from a matching command to the library");
                 Press(libraryButton, Key.Left);
@@ -209,8 +210,8 @@ internal static class AiPanelTest
                 var noMatch = Children<TextBlock>(panel).Single(t => AutomationProperties.GetAutomationId(t) == "AiSuggestionsNoMatch");
                 panel.UpdateLayout();
                 Check(suggestions.IsVisible && noMatch.IsVisible && libraryButton.IsVisible && Button(panel, "AiDirectCommand").IsEnabled
-                    && originalPane.TranslatePoint(new Point(), panel) == originalPosition
-                    && libraryButton.TranslatePoint(new Point(), panel) == libraryPosition,
+                    && originalPane.TranslatePoint(new Point(), panel) == idleOriginalPosition
+                    && libraryButton.TranslatePoint(new Point(), panel) == idleLibraryPosition,
                     "AI shows zero matches while keeping the library and custom rewrite available");
                 Press(panel.CommandInput, Key.Enter);
                 Check(deliveredInstruction == longQuery && client.Calls == 3,
@@ -335,21 +336,75 @@ internal static class AiPanelTest
                 Check(seenSource == "A clearer English version." && panel.Session.Current?.BasisLabel == "第 1 版", "AI next rewrite uses prior result rather than original");
                 Check(Text("AiExecutionLabel").Text == "· 自訂指令" && Button(panel, "AiPreviousVersion").IsVisible,
                     "AI free instructions use a friendly label and multiple versions expose history");
+                Button(panel, "AiToggleCommands").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                panel.CommandInput.Focus();
                 var delayed = new TaskCompletionSource<AiTextResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                client.Handler = (_, _, _) => delayed.Task; panel.CommandInput.Text = "pending"; var pending = panel.SubmitAsync("pending");
+                client.Handler = (_, _, _) => delayed.Task;
+                panel.CommandInput.Text = "請把結果再縮短成一句";
                 panel.UpdateLayout();
-                Check(Math.Abs(panel.CommandInput.TranslatePoint(new Point(), panel).Y - initialInputY) < 1,
-                    "AI progress and stop controls preserve input position while processing");
-                panel.CommandInput.Text = "new draft";
-                Children<FrameworkElement>(panel).Single(t => AutomationProperties.GetAutomationId(t) == "AiOriginalText").Focus();
-                Check(originalPane.IsVisible && resultPane.IsVisible, "AI pending request keeps original and previous result visible together");
+                var inputYBeforeRequest = panel.CommandInput.TranslatePoint(new Point(), panel).Y;
+                var copyPositionBeforeRequest = Button(panel, "AiCopy").TranslatePoint(new Point(), panel);
+                var pending = panel.SubmitAsync(panel.CommandInput.Text);
+                panel.UpdateLayout();
+                var rewriteStatus = Pane("AiRewriteStatus");
+                var rewriteStatusText = Text("AiRewriteStatusText");
+                var stopRewrite = Button(panel, "AiStopRewrite");
+                var retryRewrite = Button(panel, "AiRetryRewrite");
+                Check(rewriteStatus.IsVisible && rewriteStatusText.Text == "正在改寫…" && stopRewrite.IsVisible
+                    && !suggestions.IsVisible && panel.CommandInput.IsReadOnly && panel.CommandInput.Text == "請把結果再縮短成一句",
+                    "AI pending request shows one status row and keeps the submitted instruction read-only");
+                Check(Math.Abs(panel.CommandInput.TranslatePoint(new Point(), panel).Y - inputYBeforeRequest) < 1
+                    && Button(panel, "AiCopy").TranslatePoint(new Point(), panel) == copyPositionBeforeRequest,
+                    "AI running status preserves the positions of the input and result actions");
+                var callsWhileBusy = client.Calls;
+                Press(panel.CommandInput, Key.Enter);
+                Check(client.Calls == callsWhileBusy && originalPane.IsVisible && resultPane.IsVisible
+                    && Button(panel, "AiCopyOriginal").IsEnabled && Button(panel, "AiCopy").IsEnabled,
+                    "AI rejects duplicate submission while keeping both texts available for reading and copying");
+                Snapshot(panel, "rewrite-running.png");
                 delayed.SetResult(new(true, "third result")); await pending;
-                Check(panel.CommandInput.Text == "new draft" && panel.Session.BasisLabel == "第 2 版" && originalPane.IsVisible && resultPane.IsVisible,
-                    "AI completion preserves new draft and rewrite basis while showing both texts");
-                Check(sourcePicker.Items.Count == 3 && Equals(sourcePicker.ToolTip, "第 2 版 · 自訂指令"),
-                    "AI source picker identifies the retained draft basis when a newer result is displayed");
-                var versions = panel.Session.Versions.Count; client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(false, Status: "authentication"));
-                await panel.SubmitAsync("failure"); Check(panel.Session.Versions.Count == versions && panel.Session.Current?.Text == "third result", "AI failure preserves the latest completed result");
+                panel.UpdateLayout();
+                Check(!panel.CommandInput.IsReadOnly && panel.CommandInput.Text.Length == 0 && !rewriteStatus.IsVisible
+                    && panel.Session.BasisId == panel.Session.Current?.Id && sourcePicker.SelectedIndex == 1,
+                    "AI success restores editing and selects the new result as the next source");
+
+                delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                CancellationToken stoppedToken = default;
+                client.Handler = (_, _, token) => { stoppedToken = token; return delayed.Task; };
+                panel.CommandInput.Text = "保留這份草稿";
+                var stopped = panel.SubmitAsync(preferences.Settings.Prompts.Single(prompt => prompt.Id == "summary").Instruction, "summary");
+                panel.UpdateLayout();
+                Check(rewriteStatusText.Text == "正在執行「摘要」…" && panel.CommandInput.IsReadOnly,
+                    "AI saved-command status names the command while protecting the separate draft");
+                stopRewrite.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); panel.UpdateLayout();
+                Check(!stopped.IsCompleted && stoppedToken.IsCancellationRequested && !panel.CommandInput.IsReadOnly
+                    && panel.CommandInput.Text == "保留這份草稿" && rewriteStatusText.Text == "已停止，上一版已保留。"
+                    && panel.Session.Current?.Text == "third result",
+                    "AI Stop restores editing and reports cancellation immediately without waiting for the provider");
+                Snapshot(panel, "rewrite-stopped.png");
+
+                var versions = panel.Session.Versions.Count;
+                panel.CommandInput.Text = "請重寫最後一句";
+                client.Handler = (_, _, _) => Task.FromResult(new AiTextResult(false, Status: "timeout"));
+                await panel.SubmitAsync(panel.CommandInput.Text);
+                delayed.SetResult(new(true, "late result from stopped request")); await stopped;
+                panel.UpdateLayout();
+                Check(panel.Session.Versions.Count == versions && panel.Session.Current?.Text == "third result"
+                    && rewriteStatusText.Text == "服務回應逾時。上一版已保留。" && retryRewrite.IsVisible
+                    && !panel.CommandInput.IsReadOnly && panel.CommandInput.Text == "請重寫最後一句",
+                    "AI failure exposes Retry, keeps the draft and result, and ignores a stopped request's late response");
+                Snapshot(panel, "rewrite-failed.png");
+                client.Handler = (source, instruction, _) =>
+                {
+                    seenSource = source;
+                    deliveredInstruction = instruction;
+                    return Task.FromResult(new AiTextResult(true, "third result"));
+                };
+                retryRewrite.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); panel.UpdateLayout();
+                Check(seenSource == "third result" && deliveredInstruction == "請重寫最後一句" && panel.Session.Versions.Count == versions + 1
+                    && !rewriteStatus.IsVisible && !panel.CommandInput.IsReadOnly,
+                    "AI Retry submits the failed request from the same source and clears the notice on success");
+                panel.CommandInput.Text = "new draft";
                 panel.UpdateLayout();
                 Check(!Button(panel, "AiReplace").IsVisible && Button(panel, "AiCopy").IsVisible, "AI readonly source offers copying without replacement");
                 Check(Button(panel, "AiCopy").Background == ActionUi.Accent && Button(panel, "AiCopy").Foreground == Brushes.White,

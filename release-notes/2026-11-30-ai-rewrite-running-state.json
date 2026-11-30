@@ -1,0 +1,19 @@
+{
+  "title": "AI 改寫進度一眼可見",
+  "summary": "送出後，輸入框下方會顯示正在執行的改寫，原文及上一版仍可閱讀與複製。",
+  "highlights": [
+    "執行中可選取與複製已送出的要求，完成或停止後即可繼續編輯。",
+    "用狀態列的「停止」中斷改寫。服務失敗時，可在同一處重試。"
+  ],
+  "usage": "設定 AI 服務後送出自訂改寫，或執行已儲存的指令，即可在輸入框下方查看狀態。",
+  "requirements": ["ai"],
+  "en": {
+    "title": "See when AI rewrite is running",
+    "summary": "After you submit a rewrite, the status below the input shows what's running while the original and previous version remain readable and copyable.",
+    "highlights": [
+      "Select or copy the submitted request while it runs, then resume editing when it finishes or stops.",
+      "Use Stop in the status row to interrupt the rewrite, or Retry there if the service fails."
+    ],
+    "usage": "Configure an AI service, then submit a custom rewrite or run a saved command. The status appears below the input."
+  }
+}

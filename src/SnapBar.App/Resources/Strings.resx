@@ -3104,6 +3104,15 @@ Its enabled state will be preserved.</value>
   <data name="AiPanel_CopyResultKeys" xml:space="preserve"><value>Copy result (Alt+R)</value></data>
   <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>Enter a rewrite request or search commands…</value></data>
   <data name="AiPanel_NoMatchingCommands" xml:space="preserve"><value>No matching commands</value></data>
+  <data name="AiPanel_Rewriting" xml:space="preserve"><value>Rewriting…</value></data>
+  <data name="AiPanel_RunningCommand" xml:space="preserve"><value>Running “{0}”…</value></data>
+  <data name="AiPanel_RewriteStopped" xml:space="preserve"><value>Stopped.</value></data>
+  <data name="AiPanel_RewriteFailed" xml:space="preserve"><value>Could not finish the rewrite.</value></data>
+  <data name="AiPanel_RewriteFailureWithPrevious" xml:space="preserve"><value>{0} The previous version is preserved.</value></data>
+  <data name="AiPanel_RewriteReadOnly" xml:space="preserve"><value>Read-only</value></data>
+  <data name="AiPanel_RewriteReadOnlyHelp" xml:space="preserve"><value>You can edit again after the rewrite finishes or stops.</value></data>
+  <data name="AiPanel_NoRewriteResult" xml:space="preserve"><value>No usable result was returned.</value></data>
+  <data name="AiPanel_RetryRewrite" xml:space="preserve"><value>Retry</value></data>
   <data name="AiPanel_CloseLibrary" xml:space="preserve"><value>Close library</value></data>
   <data name="AiPanel_AllCommands" xml:space="preserve"><value>All commands…</value></data>
 </root>

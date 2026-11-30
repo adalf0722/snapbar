@@ -3104,6 +3104,15 @@
   <data name="AiPanel_CopyResultKeys" xml:space="preserve"><value>複製結果（Alt+R）</value></data>
   <data name="AiPanel_RewritePlaceholder" xml:space="preserve"><value>輸入改寫要求或搜尋指令…</value></data>
   <data name="AiPanel_NoMatchingCommands" xml:space="preserve"><value>沒有相符指令</value></data>
+  <data name="AiPanel_Rewriting" xml:space="preserve"><value>正在改寫…</value></data>
+  <data name="AiPanel_RunningCommand" xml:space="preserve"><value>正在執行「{0}」…</value></data>
+  <data name="AiPanel_RewriteStopped" xml:space="preserve"><value>已停止。</value></data>
+  <data name="AiPanel_RewriteFailed" xml:space="preserve"><value>改寫未完成。</value></data>
+  <data name="AiPanel_RewriteFailureWithPrevious" xml:space="preserve"><value>{0}上一版已保留。</value></data>
+  <data name="AiPanel_RewriteReadOnly" xml:space="preserve"><value>唯讀</value></data>
+  <data name="AiPanel_RewriteReadOnlyHelp" xml:space="preserve"><value>改寫完成或停止後即可編輯。</value></data>
+  <data name="AiPanel_NoRewriteResult" xml:space="preserve"><value>沒有可用的改寫結果。</value></data>
+  <data name="AiPanel_RetryRewrite" xml:space="preserve"><value>重試</value></data>
   <data name="AiPanel_CloseLibrary" xml:space="preserve"><value>收起指令庫</value></data>
   <data name="AiPanel_AllCommands" xml:space="preserve"><value>全部指令…</value></data>
 </root>
