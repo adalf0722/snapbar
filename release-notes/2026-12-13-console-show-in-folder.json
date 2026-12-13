@@ -1,0 +1,16 @@
+{
+  "title": "從命令提示字元開啟檔案位置",
+  "summary": "在命令提示字元選取路徑後，展開更多動作會保留來源焦點，避免「檔案位置」因焦點改變而取消。",
+  "highlights": [
+    "可以直接在更多動作選擇「檔案位置」，開啟資料夾或在檔案總管定位檔案。"
+  ],
+  "usage": "拖選完整的檔案或資料夾路徑，點「⋯」，再選「檔案位置」。如需使用輸入法搜尋動作，請先點選搜尋欄。",
+  "en": {
+    "title": "Open file locations from Command Prompt",
+    "summary": "Opening More actions keeps Command Prompt focused after you select a path, so a focus change no longer cancels Show in folder.",
+    "highlights": [
+      "Choose Show in folder from More actions to open a folder or locate a file in File Explorer."
+    ],
+    "usage": "Select a full file or folder path, open More actions, and choose Show in folder. To search with an input method editor, click the search field first."
+  }
+}

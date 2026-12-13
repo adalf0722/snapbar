@@ -330,7 +330,13 @@ public sealed partial class SelectionController : IDisposable
         var sourceFocused = direct
             ? Native.GetIdentity(Native.GetForegroundWindow()) == selection.Target
             : popup.TryRestoreSourceFocus();
-        if (!sourceFocused) { Invalidate(); Report("target-changed"); return; }
+        if (!sourceFocused)
+        {
+            if (action == TextAction.RevealPath) selectionDiagnostics.RecordStatus(0, "path-source-focus", "target-changed");
+            Invalidate();
+            Report("target-changed");
+            return;
+        }
         executing = true;
         var current = selection;
         var ticket = generation.Next();
@@ -352,12 +358,19 @@ public sealed partial class SelectionController : IDisposable
                     expectedSequence: action == TextAction.Paste ? actionSequence : null)
                 : genericCompatibility ? CaptureClipboardAsync(new(current.Id, current.Target), ticket,
                     expectedSequence: action == TextAction.Paste ? actionSequence : null)
-                    : probe.RequestAsync(new("validate", SessionId: current.Id));
+                    : probe.RequestAsync(new("validate", SessionId: current.Id,
+                        Diagnostics: action == TextAction.RevealPath && selectionDiagnostics.Enabled));
             var validation = await Validate();
+            if (action == TextAction.RevealPath) selectionDiagnostics.Record(ticket, "path-initial-validation", validation);
             if (!generation.IsCurrent(ticket) || disposed) return;
             var identity = Native.GetIdentity(Native.GetForegroundWindow());
             if (!validation.Success || validation.Selection == null || identity != current.Target)
-            { Report(validation.Success ? "target-changed" : validation.Status); return; }
+            {
+                if (action == TextAction.RevealPath && validation.Success)
+                    selectionDiagnostics.RecordStatus(ticket, "path-initial-foreground", "target-changed");
+                Report(validation.Success ? "target-changed" : validation.Status);
+                return;
+            }
             if ((compatibility || genericCompatibility) && validation.Selection.Text != current.Text) { Report("selection-changed"); return; }
             if (action == TextAction.Copy)
             {
@@ -374,15 +387,23 @@ public sealed partial class SelectionController : IDisposable
                 pathAction = cancellation;
                 using var session = createPathSession();
                 var prepared = await session.PrepareAsync(destination.Path!, cancellation.Token);
+                selectionDiagnostics.RecordStatus(ticket, "path-prepare", prepared);
                 if (!generation.IsCurrent(ticket) || disposed || cancellation.IsCancellationRequested) return;
                 if (prepared != "ok") { Report(prepared); return; }
                 // Lookup can take time: revalidate again before any Shell side effect.
                 var finalValidation = await Validate();
+                selectionDiagnostics.Record(ticket, "path-final-validation", finalValidation);
                 if (!generation.IsCurrent(ticket) || disposed || cancellation.IsCancellationRequested) return;
                 if (!finalValidation.Success || finalValidation.Selection?.Text != current.Text
                     || Native.GetIdentity(Native.GetForegroundWindow()) != current.Target)
-                { Report(finalValidation.Success ? "target-changed" : finalValidation.Status); return; }
+                {
+                    if (finalValidation.Success)
+                        selectionDiagnostics.RecordStatus(ticket, "path-final-selection-or-foreground", "target-changed");
+                    Report(finalValidation.Success ? "target-changed" : finalValidation.Status);
+                    return;
+                }
                 var result = await session.RevealAsync(current.Target, cancellation.Token);
+                selectionDiagnostics.RecordStatus(ticket, "path-reveal", result);
                 // Explorer may become foreground before its acknowledgement arrives.
                 if (result == "ok") { Status?.Invoke(UiText.Get("SelectionController_005")); RememberBuiltIn(action); }
                 else if (generation.IsCurrent(ticket)) Report(result);

@@ -130,7 +130,16 @@ internal static class PathActionsTest
                 {
                     var shellDeadline = DateTime.UtcNow.AddSeconds(8);
                     while (!PathShellSmokeTest.IsSelected(shell, Path.GetDirectoryName(expected)!, expected))
-                    { if (DateTime.UtcNow > shellDeadline) throw new Exception("Controller did not reveal exact fixture path: " + string.Join(" | ", actualStatuses)); await Task.Delay(100); }
+                    {
+                        if (DateTime.UtcNow > shellDeadline)
+                        {
+                            var stages = SelectionDiagnostics.Shared.Snapshot().TakeLast(8)
+                                .Select(item => $"{item.Stage}={item.Status}");
+                            throw new Exception("Controller did not reveal exact fixture path: "
+                                + string.Join(" | ", actualStatuses.Concat(stages)));
+                        }
+                        await Task.Delay(100);
+                    }
                     Check(actualStatuses.Any(status => status.Contains("已交由檔案總管"))
                         && Native.GetClipboardSequenceNumber() == sequence,
                         "real controller revalidates readonly selection and reveals exact item through isolated Shell worker");

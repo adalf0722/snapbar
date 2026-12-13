@@ -26,6 +26,8 @@ public static class Native
         var value = new System.Text.StringBuilder(256);
         return GetClassName(window, value, value.Capacity) > 0 ? value.ToString() : "";
     }
+    public static bool IsConsoleWindowClass(string windowClass) =>
+        windowClass is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS";
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll")] public static extern bool IsWindow(nint window);

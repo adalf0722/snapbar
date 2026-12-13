@@ -166,7 +166,10 @@ public sealed partial class PopupWindow : Window
         menuIndex = -1;
         RenderMenu();
         Place();
-        BeginSearchInput();
+        // Reactivating a console can change its UIA focus even when the selection remains.
+        // Keep it foreground while browsing actions. Clicking the search box still enables native input.
+        if (snapshot != null && !Native.IsConsoleWindowClass(Native.GetWindowClass((nint)snapshot.Target.Window)))
+            BeginSearchInput();
     }
 
     internal bool BeginSearchInput()

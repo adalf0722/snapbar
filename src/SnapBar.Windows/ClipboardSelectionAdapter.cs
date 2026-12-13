@@ -20,7 +20,7 @@ public static class ClipboardSelectionAdapter
         var path = Native.GetExecutablePath(target);
         if (path == null || SublimeCompatibility.IsTarget(target)) return false;
         var windowClass = Native.GetWindowClass((nint)target.Window);
-        if (windowClass.Length == 0 || windowClass is "ConsoleWindowClass" or "CASCADIA_HOSTING_WINDOW_CLASS") return false;
+        if (windowClass.Length == 0 || Native.IsConsoleWindowClass(windowClass)) return false;
         var name = Path.GetFileNameWithoutExtension(path);
         return !new[] { "sublime_text", "cmd", "powershell", "pwsh", "WindowsTerminal", "OpenConsole", "conhost", "mintty", "wezterm-gui", "alacritty", "Hyper" }
             .Contains(name, StringComparer.OrdinalIgnoreCase);

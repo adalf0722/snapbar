@@ -259,22 +259,31 @@ internal sealed class SelectionReader
 
     public ProbeResponse Validate(string? sessionId)
     {
+        Stage("validate-session");
         if (saved == null || element == null || savedRanges == null || saved.Id != sessionId) return new("expired");
+        Stage("validate-foreground");
         if (Native.GetForegroundWindow() != (nint)saved.Target.Window || Native.GetIdentity((nint)saved.Target.Window) != saved.Target)
             return new("target-changed");
+        Stage("validate-focus");
         var focused = AutomationElement.FocusedElement;
         if (focused == null || IsPassword(focused) || !focused.GetRuntimeId().SequenceEqual(focusedId ?? [])) return new("focus-changed");
+        Stage("validate-pattern");
         if (IsPassword(element) || !element.TryGetCurrentPattern(TextPattern.Pattern, out var raw)) return new("unsupported");
+        Stage("validate-range-count");
         var ranges = ((TextPattern)raw).GetSelection();
         if (ranges == null || ranges.Length != savedRanges.Length) return new("selection-changed");
+        Stage("validate-range-endpoints");
         for (var i = 0; i < ranges.Length; i++)
         {
             if (ranges[i].CompareEndpoints(TextPatternRangeEndpoint.Start, savedRanges[i], TextPatternRangeEndpoint.Start) != 0
                 || ranges[i].CompareEndpoints(TextPatternRangeEndpoint.End, savedRanges[i], TextPatternRangeEndpoint.End) != 0)
                 return new("selection-changed");
         }
+        Stage("validate-range-text");
         if (string.Join("\n", ranges.Select(r => r.GetText(MaximumCharacters + 1))) != saved.Text) return new("selection-changed");
+        Stage("validate-editability");
         var editable = ReadEditability(element, focused, ranges[0]);
+        Stage("validate-ok");
         return new("ok", saved with { Editable = editable });
     }
 
