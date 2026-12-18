@@ -5,6 +5,10 @@
 
 Windows x64 · 預覽版 / Preview · 未簽章 / Unsigned · 手動更新 / Manual updates
 
+> **首次執行**　完整解壓縮 ZIP 後，開啟 `SnapBar.App.exe`。此預覽版尚未簽章，Windows SmartScreen 可能顯示「Windows 已保護您的電腦」。只有在確認 ZIP 來自本頁上方連結、信任此版本且公司政策允許時，才選「其他資訊」→「仍要執行」。若防毒軟體偵測到威脅或來源不明，請停止執行。
+>
+> **First run**　Extract the entire ZIP and open `SnapBar.App.exe`. This preview is unsigned, so SmartScreen may show “Windows protected your PC.” Choose **More info** → **Run anyway** only if you downloaded the ZIP from the link above, trust this release, and your organization allows it. Stop if your antivirus detects a threat or you’re unsure of the source.
+
 {changes}
 
 <details>
