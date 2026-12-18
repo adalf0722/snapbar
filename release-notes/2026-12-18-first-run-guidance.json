@@ -1,0 +1,16 @@
+{
+  "title": "首次執行 SnapBar",
+  "summary": "GitHub 發布頁在下載連結下方說明如何啟動 SnapBar，以及遇到 Windows 安全性提示時該怎麼做。",
+  "highlights": [
+    "中英文說明列出 SmartScreen 的選項，並提醒你遇到防毒警報時停止執行。"
+  ],
+  "usage": "在 Windows x64 電腦上下載發布頁的 ZIP，完整解壓縮後開啟 SnapBar.App.exe。若出現警告，請先核對來源並遵守公司政策。",
+  "en": {
+    "title": "Running SnapBar for the first time",
+    "summary": "The GitHub release page now explains how to start SnapBar and respond to Windows security prompts just below the download link.",
+    "highlights": [
+      "The bilingual instructions identify the SmartScreen options and explain when to stop if your antivirus flags a threat."
+    ],
+    "usage": "On Windows x64, download the release ZIP, extract it fully, and open SnapBar.App.exe. If a warning appears, check the source and follow your organization’s policy."
+  }
+}

@@ -89,6 +89,13 @@ Check-Notes 'download and bilingual preview status precede summaries while usage
     Assert-Notes ($preview.Contains('**使用方式：** ') -and -not $preview.Contains('**使用方式：**先'))
     Assert-Notes (-not [regex]::IsMatch($preview, '\{(changes|details|repository|commit|run|version|comparison)\}'))
 }
+Check-Notes 'first-run guidance is visible in both languages below the download' {
+    $start = $preview.IndexOf('Windows x64 · 預覽版')
+    $intro = $preview.Substring($start, $preview.IndexOf('## 繁體中文') - $start)
+    foreach ($term in @('首次執行', 'First run', 'SnapBar.App.exe', 'SmartScreen', '其他資訊', '仍要執行', 'More info', 'Run anyway', '停止執行', 'Stop if')) {
+        Assert-Notes ($intro.Contains($term))
+    }
+}
 Check-Notes 'committed translations are used even if the working catalog is broken' {
     Write-Notes 'packaging/RELEASE-NOTE-TRANSLATIONS.json' 'invalid working copy'
     $actual = Get-SnapBarReleaseContent -Root $source -Commit $three -PreviousTag baseline -AsObject
