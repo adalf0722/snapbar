@@ -106,13 +106,21 @@ internal static class AiPanelTest
                 var fixtureDpi = Native.GetDpiForWindow(fixture.MainWindowHandle) / 96d;
                 var dragX = (int)(fixtureBounds.Left + 16 * fixtureDpi);
                 var dragY = (int)(fixtureBounds.Top + 23 * fixtureDpi);
-                Check(SetCursorPos(dragX, dragY),
-                    "AI pointer reaches disposable text for the first selection");
-                mouse_event(0x0002, 0, 0, 0, 0);
-                await Task.Delay(60);
-                var dragged = SetCursorPos(dragX + (int)(110 * fixtureDpi), dragY);
-                await Task.Delay(60);
-                mouse_event(0x0004, 0, 0, 0, 0);
+                var fixtureHandle = fixture.MainWindowHandle;
+                var dragStartWindow = Native.GetAncestor(WindowFromPoint(new Native.Point { X = dragX, Y = dragY }), 2);
+                Check(dragStartWindow == fixtureHandle, "First AI selection starts in the visible fixture");
+                // Keep the dispatcher that installed the low-level mouse hook responsive during input injection.
+                var (reached, dragged) = await Task.Run(async () =>
+                {
+                    var reached = SetCursorPos(dragX, dragY);
+                    mouse_event(0x0002, 0, 0, 0, 0);
+                    await Task.Delay(60);
+                    var dragged = SetCursorPos(dragX + (int)(110 * fixtureDpi), dragY);
+                    await Task.Delay(60);
+                    mouse_event(0x0004, 0, 0, 0, 0);
+                    return (reached, dragged);
+                });
+                Check(reached, "AI pointer reaches disposable text for the first selection");
                 Check(dragged, "AI pointer completes the first selection drag");
                 PopupWindow? firstBar = null;
                 var toolbarDeadline = DateTime.UtcNow.AddSeconds(4);
