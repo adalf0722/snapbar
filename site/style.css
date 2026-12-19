@@ -145,6 +145,8 @@ section[id] { scroll-margin-top: 24px; }
 }
 .download .section-heading { margin-bottom: 30px; }
 .download-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
+.security-note { padding: 16px 20px; border: 1px solid #dce5fa; border-radius: 8px; background: #fff; text-align: start; font-size: 14px; scroll-margin-top: 24px; }
+.security-note strong { color: #17243c; }
 .steps { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .steps li { padding: clamp(14px, 2.2vw, 24px); border: 1px solid #dce5fa; border-radius: 12px; background: #fff; }
 .step-number { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 12px; border-radius: 50%; background: #e7efff; color: #315dc2; font-size: 13px; font-weight: 700; }
