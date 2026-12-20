@@ -36,10 +36,21 @@ Changing language updates settings and the tray immediately. Editor and result w
 
 - **Copy, cut, paste and search.** Read-only sources can still support Copy and Search. Select a complete HTTP/HTTPS URL or an absolute file path to use **Open link** or **Show in folder** from **⋯**.
 - **Arrange your toolbar.** Pin up to nine actions, change their order, hide unused actions, or switch between icons and labels. Actions that do not fit move into **⋯**. You can also customize the search URL.
-- **Create actions.** URL actions insert URL-encoded selected text at `***`. PowerShell and JavaScript actions receive text through `POPCLIP_TEXT` and run with your Windows user permissions. JavaScript actions require Node.js; ordinary Copy and Search do not.
 - **Rewrite with AI.** Configure your provider endpoint, model and any required API key under **AI services**. Then choose **AI rewrite** from **⋯**. Review or copy the result; replacement is offered only when the source is editable and revalidation succeeds. Provider charges may apply. Local compatible services can work without a key.
 - **Look up words offline.** Import a StarDict 2.4.2 dictionary through the dictionary manager for the Dictionary action. Keep its `.ifo`, `.idx`, and `.dict` or `.dict.dz` together. UTF-8 plain-text definitions and phonetics are supported; dictionaries are supplied by you. Enable multiple dictionaries and view results by source.
 - **Capture text with OCR.** Choose the OCR capture action from the tray menu or assign an OCR shortcut. Drag a rectangle on one screen; Esc cancels. Traditional Chinese and English recognition runs locally. Models are included; the OCR engine also needs the [Microsoft Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). Correct the result before copying or searching it.
+
+## Custom actions
+
+Turn repeated text-processing tasks into one-click workflows, including formatting JSON, converting timestamps, cleaning up text, searching internal tools, and passing selected text to other applications.
+
+- Create URL, PowerShell, Python 3, JavaScript (Node.js), and Launch App actions. Windows PowerShell is available by default on Windows. Python and JavaScript require their respective runtimes.
+- Scripts receive selected text through `POPCLIP_TEXT`. Show results as plain text or Markdown, copy them to the clipboard, display a brief notification, or replace a revalidated selection.
+- Open **Settings → Action bar → New action** to edit and test with sample text, or import and export `.snapbaraction` files. Scripts run with your Windows user permissions, so review the code and where it sends data before testing.
+
+**[Custom Actions guide for users and AI agents](docs/custom-actions.md)** documents the import format, runtime contract, examples, safety practices, and testing workflow. Share it with ChatGPT, Codex, or another AI agent to generate a self-contained `.snapbaraction` file with the complete script embedded, ready to import and share.
+
+Example prompt. “Follow the SnapBar Custom Actions guide to create an offline JSON formatter as a `.snapbaraction` file using JavaScript. Show the result in a window and include test cases.”
 
 ## If the toolbar does not appear
 
